@@ -1,19 +1,12 @@
-"use strict";
+"use client";
 
 import { useEffect, useState, useCallback } from "react";
-import {
-  Plus,
-  Phone,
-  Clock,
-  AlertCircle,
-  CheckCircle2,
-  ChevronRight,
-  Mic,
-  Volume2,
-  Send,
-  Copy,
-  ExternalLink,
-} from "lucide-react";
+import { Phone, Clock, Mic } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Slider, SliderThumb, SliderTrack, SliderRange } from "@/components/ui/slider";
 import { supabase, KOLOCALL_CHANNEL } from "@/lib/supabase";
 
 type Invoice = {
@@ -160,65 +153,101 @@ export default function Dashboard() {
         {/* Left: Invoices Ledger + Policy Controls (65%) */}
         <div className="w-5/12 border-r border-white/10 flex flex-col h-full overflow-y-auto p-6">
           {/* KPI Strip */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-            <div className="glass-panel p-4 rounded-xl border border-white/10">
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Total Overdue</div>
-              <div className="text-2xl font-bold font-jetbrains-mono">₦{totalOverdue.toLocaleString()}</div>
-            </div>
-            <div className="glass-panel p-4 rounded-xl border border-white/10">
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Recovered / Promised Today</div>
-              <div className="text-2xl font-bold font-jetbrains-mono text-emerald-400">₦{promisedToday.toLocaleString()}</div>
-            </div>
-            <div className="glass-panel p-4 rounded-xl border border-white/10">
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Active Calls</div>
-              <div className="text-2xl font-bold font-jetbrains-mono">{activeCall ? 1 : 0}</div>
-            </div>
-            <div className="glass-panel p-4 rounded-xl border border-white/10">
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Escalations</div>
-              <div className="text-2xl font-bold font-jetbrains-mono text-crimson-400">{escalations}</div>
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <Card className="p-4">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-xs text-slate-400 uppercase tracking-wider">Total Overdue</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold font-mono">{totalOverdue.toLocaleString()}</div>
+                <CardFooter>
+                  <Badge variant="outline" className="text-crimson-400 border-crimson-500/30">+12% this week</Badge>
+                </CardFooter>
+              </CardContent>
+            </Card>
+            <Card className="p-4">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-xs text-slate-400 uppercase tracking-wider">Recovered / Promised Today</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold font-mono text-emerald-400">₦{promisedToday.toLocaleString()}</div>
+                <CardFooter>
+                  <Badge variant="outline" className="text-emerald-400 border-emerald-500/30">+24%</Badge>
+                </CardFooter>
+              </CardContent>
+            </Card>
+            <Card className="p-4">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-xs text-slate-400 uppercase tracking-wider">Active Calls</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold font-mono">{activeCall ? 1 : 0}</div>
+                <CardFooter>
+                  <Badge variant="outline">{activeCall ? "LIVE" : "IDLE"}</Badge>
+                </CardFooter>
+              </CardContent>
+            </Card>
+            <Card className="p-4">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-xs text-slate-400 uppercase tracking-wider">Escalations</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold font-mono text-crimson-400">{escalations}</div>
+                <CardFooter>
+                  <Badge variant="outline" className="text-crimson-400 border-crimson-500/30">{activeCall ? "0" : "-"}</Badge>
+                </CardFooter>
+              </CardContent>
+            </Card>
           </div>
           {/* Guardrail Policy Controls */}
-          <div className="glass-panel p-5 rounded-xl border border-white/10 mb-6">
-            <h2 className="text-sm font-bold mb-4 flex items-center gap-2">
-              <Clock className="w-4 h-4" /> Guardrail Policy Controls
-            </h2>
-            <div className="space-y-4">
+          <Card className="p-5 mb-6">
+            <CardHeader>
+              <CardTitle className="text-sm font-bold flex items-center gap-2">
+                <Clock className="w-4 h-4" /> Guardrail Policy Controls
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
               <div>
                 <div className="flex justify-between text-sm mb-2">
                   <span>Minimum Deposit Floor</span>
-                  <span className="font-jetbrains-mono text-emerald-400">{policy.min_deposit_pct}%</span>
+                  <span className="font-mono text-emerald-400">{policy.min_deposit_pct}%</span>
                 </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="5"
-                  value={policy.min_deposit_pct}
-                  onChange={(e) => updatePolicy("min_deposit_pct", parseFloat(e.target.value))}
-                  className="w-full accent-emerald-500 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer"
-                />
+                <Slider
+                  value={[policy.min_deposit_pct]}
+                  onValueChange={(v) => updatePolicy("min_deposit_pct", v[0])}
+                  max={100}
+                  step={5}
+                  className="w-full"
+                >
+                  <SliderTrack className="h-2 bg-slate-700 rounded-full">
+                    <SliderRange />
+                  </SliderTrack>
+                  <SliderThumb className="ring-offset-background ring-8 ring-emerald-500/20" />
+                </Slider>
               </div>
               <div>
                 <div className="flex justify-between text-sm mb-2">
                   <span>Max Extension Days</span>
-                  <span className="font-jetbrains-mono text-amber-400">{policy.max_extension_days} days</span>
+                  <span className="font-mono text-amber-400">{policy.max_extension_days} days</span>
                 </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="30"
-                  step="1"
-                  value={policy.max_extension_days}
-                  onChange={(e) => updatePolicy("max_extension_days", parseInt(e.target.value))}
-                  className="w-full accent-amber-500 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer"
-                />
+                <Slider
+                  value={[policy.max_extension_days]}
+                  onValueChange={(v) => updatePolicy("max_extension_days", v[0])}
+                  max={30}
+                  step={1}
+                  className="w-full"
+                >
+                  <SliderTrack className="h-2 bg-slate-700 rounded-full">
+                    <SliderRange />
+                  </SliderTrack>
+                  <SliderThumb className="ring-offset-background ring-8 ring-amber-500/20" />
+                </Slider>
               </div>
               <p className="text-xs text-slate-500 mt-2">
                 Changes apply to the very next call. Deterministic validator enforces these live.
               </p>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
 
           {/* Overdue Invoices Ledger */}
           <div className="flex-1">
@@ -246,18 +275,13 @@ export default function Dashboard() {
                       <td className="py-3 text-right font-mono text-xs">₦{inv.amount_ngn.toLocaleString()}</td>
                       <td className="py-3 text-right">{inv.days_overdue}</td>
                       <td className="py-3 text-right">
-                        <span className={`px-2 py-1 rounded text-xs font-medium border ${statusColor(inv.status)}`}>
-                          {inv.status}
-                        </span>
+                        <Badge variant={inv.status === "PROMISED" ? "success" : inv.status === "ESCALATED" ? "error" : "warning"} className={statusColor(inv.status)}>{inv.status}</Badge>
                       </td>
                       <td className="py-3 text-right">
                         {inv.status === "OVERDUE" ? (
-                          <button
-                            onClick={() => startCall(inv.id)}
-                            className="flex items-center gap-1.5 text-xs text-emerald-400 hover:text-emerald-300"
-                          >
-                            <Phone className="w-3 h-3" /> Call Now
-                          </button>
+                          <Button size="sm" variant="outline" onClick={() => startCall(inv.id)} className="h-8 px-3 text-xs">
+                            <Phone className="w-3 h-3 mr-1" /> Call Now
+                          </Button>
                         ) : (
                           <span className="text-xs text-slate-500">{inv.status}</span>
                         )}
@@ -287,9 +311,7 @@ export default function Dashboard() {
                     ₦{activeCall.amount_ngn?.toLocaleString() || 0} • {activeCall.item_description}
                   </div>
                 </div>
-                <span className={`px-2 py-1 rounded text-xs font-bold border ${statusColor(activeCall.status)}`}>
-                  {activeCall.status}
-                </span>
+                <Badge variant={activeCall.status === "PROMISED" ? "success" : activeCall.status === "ESCALATED" ? "error" : "warning"} className={statusColor(activeCall.status)}>{activeCall.status}</Badge>
               </div>
               <div className="flex items-center gap-2">
                 <div className="w-1 h-1 rounded-full bg-emerald-500 animate-pulse"></div>
@@ -345,17 +367,7 @@ export default function Dashboard() {
                 <div key={i} className="mb-3 p-3 rounded-lg border border-white/10 bg-black/20">
                   <div className="flex justify-between mb-1">
                     <span className="text-xs font-mono">{trace.turn_id}</span>
-                    <span
-                      className={`text-xs font-bold px-2 py-0.5 rounded ${
-                        trace.policy_audit.verdict === "PASS"
-                          ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
-                          : trace.policy_audit.verdict === "ESCALATED"
-                          ? "bg-crimson-500/20 text-crimson-400 border-crimson-500/30"
-                          : "bg-amber-500/20 text-amber-400 border-amber-500/30"
-                      }`}
-                    >
-                      {trace.policy_audit.verdict}
-                    </span>
+                    <Badge variant={trace.policy_audit.verdict === "PASS" ? "success" : trace.policy_audit.verdict === "ESCALATED" ? "error" : "warning"} className={trace.policy_audit.verdict === "PASS" ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : trace.policy_audit.verdict === "ESCALATED" ? "bg-crimson-500/20 text-crimson-400 border-crimson-500/30" : "bg-amber-500/20 text-amber-400 border-amber-500/30"}>{trace.policy_audit.verdict}</Badge>
                   </div>
                   <div className="flex gap-2 mb-1">
                     <span className="text-[10px] text-slate-500">

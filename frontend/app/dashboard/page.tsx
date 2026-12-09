@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { Phone, Clock, Mic } from "lucide-react";
+import { WhatsAppSettlementCard } from "@/components/whatsapp-settlement-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,6 +51,7 @@ export default function Dashboard() {
   const [activeCall, setActiveCall] = useState<any>(null);
   const [transcript, setTranscript] = useState<any[]>([]);
   const [policyTraces, setPolicyTraces] = useState<PolicyTrace[]>([]);
+  const [showSettlementCard, setShowSettlementCard] = useState(false);
   const [waveform, setWaveform] = useState<number[]>(Array(20).fill(0));
 
   const totalOverdue = invoices.reduce((sum, inv) => sum + inv.amount_ngn, 0);
@@ -87,6 +89,7 @@ export default function Dashboard() {
       })
       .on("broadcast", { event: "call_promised" }, (payload: any) => {
         setActiveCall((prev: any) => (prev ? { ...prev, status: "PROMISED" } : null));
+        setShowSettlementCard(true);
       })
       .on("broadcast", { event: "call_escalated" }, (payload: any) => {
         setActiveCall((prev: any) => (prev ? { ...prev, status: "ESCALATED" } : null));
@@ -318,6 +321,16 @@ export default function Dashboard() {
                 <span className="text-xs text-emerald-400">Live audio stream</span>
               </div>
             </div>
+          )}
+          {activeCall && activeCall.status === "PROMISED" && showSettlementCard && (
+            <WhatsAppSettlementCard
+              customerName={activeCall.customer_name}
+              amountNgN={activeCall.amount_ngn || 0}
+              depositNgN={Math.floor((activeCall.amount_ngn || 0) * (policy.min_deposit_pct || 30) / 100)}
+              dueDate={new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}
+              paymentLink="https://paystack.com/pay/kolocall-demo"
+              onClose={() => setShowSettlementCard(false)}
+            />
           )}
 
           {/* Waveform Visualizer */}

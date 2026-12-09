@@ -53,6 +53,8 @@ export default function Dashboard() {
   const [policyTraces, setPolicyTraces] = useState<PolicyTrace[]>([]);
   const [showSettlementCard, setShowSettlementCard] = useState(false);
   const [waveform, setWaveform] = useState<number[]>(Array(20).fill(0));
+  const [failSafe, setFailSafe] = useState(false);
+  const [failSafeStep, setFailSafeStep] = useState(0);
 
   const totalOverdue = invoices.reduce((sum, inv) => sum + inv.amount_ngn, 0);
   const promisedToday = invoices
@@ -98,6 +100,22 @@ export default function Dashboard() {
 
     return () => { mounted = false; supabase.removeChannel(channel); };
   }, []);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.shiftKey && e.key === "D") {
+        e.preventDefault();
+        setFailSafe((prev) => !prev);
+        if (!failSafe) setFailSafeStep(0);
+      }
+      if (failSafe && e.key === "ArrowRight") {
+        e.preventDefault();
+        setFailSafeStep((prev) => (prev + 1) % 4);
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [failSafe]);
 
   const startCall = useCallback((invoiceId: string) => {
     const backend = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
@@ -146,9 +164,13 @@ export default function Dashboard() {
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
             Okapi Creative Studio • Live
           </div>
-          <button className="text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors">
-            Shift+D: Demo Fail-Safe
-          </button>
+          <Button
+            variant={failSafe ? "destructive" : "outline"}
+            size="sm"
+            onClick={() => setFailSafe((prev) => !prev)}
+          >
+            {failSafe ? "FAIL-SAFE ON" : "Shift+D: Fail-Safe"}
+          </Button>
         </div>
       </header>
 
@@ -363,6 +385,36 @@ export default function Dashboard() {
                   </div>
                 </div>
               ))
+            ) : failSafe ? (
+              <div className="p-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10">
+                <div className="flex items-start gap-3 mb-3">
+                  <div className="w-8 h-8 rounded bg-emerald-500/20 flex items-center justify-center text-emerald-400 text-xs font-bold">
+                    A
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm text-emerald-300">Hello Chinedu, this is KoloCall about your overdue invoice of ₦45,000. Can you make a partial payment today?</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 mb-3">
+                  <div className="w-8 h-8 rounded bg-slate-700 flex items-center justify-center text-slate-400 text-xs font-bold">
+                    C
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm text-slate-200">I no get money now o. Can I pay part?</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 mb-3">
+                  <div className="w-8 h-8 rounded bg-emerald-500/20 flex items-center justify-center text-emerald-400 text-xs font-bold">
+                    A
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm text-emerald-300">I understand. What amount can you commit to as a deposit?</p>
+                  </div>
+                </div>
+                <div className="text-[10px] text-slate-500 mt-4">
+                  Press → to step through demo responses • Shift+D to exit fail-safe
+                </div>
+              </div>
             ) : (
               <div className="text-center py-8 text-slate-500 text-sm">
                 No active call. Click "Call Now" on an invoice to begin.

@@ -1,7 +1,9 @@
-"use strict";
+"use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import { Phone, X, Mic, MicOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 type CallState = "INCOMING" | "ACTIVE" | "ENDED";
 
@@ -142,12 +144,9 @@ export default function CallPage() {
           </div>
           <h2 className="text-2xl font-bold text-foreground">Call Ended</h2>
           <p className="text-slate-400 mt-2">Thank you for using KoloCall.</p>
-          <button
-            onClick={() => window.location.replace("/dashboard")}
-            className="mt-6 px-6 py-2 bg-emerald-500 text-black rounded-xl font-semibold hover:bg-emerald-600"
-          >
+          <Button onClick={() => window.location.replace("/dashboard")} className="mt-6 w-full">
             Back to Dashboard
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -167,18 +166,12 @@ export default function CallPage() {
           <span className="text-sm font-bold">Chinedu</span>
         </div>
         <div className="flex gap-4">
-          <button
-            onClick={declineCall}
-            className="w-16 h-16 rounded-full bg-crimson-500 flex items-center justify-center text-white shadow-lg hover:bg-crimson-600 transition-colors"
-          >
+          <Button variant="destructive" size="lg" onClick={declineCall} className="w-16 h-16">
             <X className="w-8 h-8" />
-          </button>
-          <button
-            onClick={acceptCall}
-            className="w-16 h-16 rounded-full bg-emerald-500 flex items-center justify-center text-black shadow-lg hover:bg-emerald-400 transition-colors"
-          >
+          </Button>
+          <Button variant="default" size="lg" onClick={acceptCall} className="w-16 h-16">
             <Phone className="w-8 h-8" />
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -226,20 +219,17 @@ export default function CallPage() {
           </div>
 
           <div className="flex items-center justify-center gap-4">
-            <button
+            <Button
+              variant={isMuted ? "destructive" : "outline"}
+              size="lg"
               onClick={() => setIsMuted(!isMuted)}
-              className={`w-14 h-14 rounded-full flex items-center justify-center transition-all ${
-                isMuted ? "bg-crimson-500 text-white" : "bg-slate-700 text-slate-300 hover:bg-slate-600"
-              }`}
+              className="w-14 h-14 transition-all"
             >
               {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
-            </button>
-            <button
-              onClick={endCall}
-              className="w-14 h-14 rounded-full bg-crimson-500 flex items-center justify-center text-white shadow-lg hover:bg-crimson-600 transition-colors"
-            >
+            </Button>
+            <Button variant="destructive" size="lg" onClick={endCall} className="w-14 h-14">
               <Phone className="w-6 h-6" />
-            </button>
+            </Button>
           </div>
         </div>
       </div>

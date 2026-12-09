@@ -326,3 +326,57 @@ async def get_call(call_id: str):
     if not session:
         raise HTTPException(status_code=404, detail="Call not found")
     return session
+
+
+# --------------------------------------------------------------------------- #
+# WhatsApp Settlement Card (FR-5) — generates formatted payment message       #
+# --------------------------------------------------------------------------- #
+class WhatsAppSettlementRequest(BaseModel):
+    call_id: str
+
+
+class WhatsAppSettlementResponse(BaseModel):
+    call_id: str
+    customer_name: str
+    amount_ngn: float
+    deposit_ngn: float
+    due_date: str
+    payment_link: str
+    message: str
+
+
+@app.post("/settlement/whatsapp", response_model=WhatsAppSettlementResponse)
+async def whatsapp_settlement(req: WhatsAppSettlementRequest):
+    session = CALL_SESSIONS.get(req.call_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Call not found")
+    invoice = INVOICES.get(session.invoice_id)
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    if invoice.status != InvoiceStatus.PROMISED:
+        raise HTTPException(status_code=400, detail="Call is not in PROMISED state")
+
+    deposit = invoice.agreed_deposit_ngn or (invoice.amount_ngn * MERCHANT_POLICY.min_deposit_pct / 100)
+    due_date = invoice.promised_balance_date or (
+        datetime.utcnow() + timedelta(days=7)
+    ).strftime("%d %b %Y")
+
+    message = (
+        f"Hello {invoice.customer_name}, thank you for speaking with KoloCall.\n\n"
+        f"Payment commitment confirmed:\n"
+        f"• Invoice amount: ₦{invoice.amount_ngn:,.0f}\n"
+        f"• Deposit to pay now: ₦{deposit:,.0f}\n"
+        f"• Balance due by: {due_date}\n\n"
+        f"Pay here: https://paystack.com/pay/kolocall-demo\n\n"
+        f"Once paid, reply with your teller number or transfer reference. Thank you!"
+    )
+
+    return WhatsAppSettlementResponse(
+        call_id=req.call_id,
+        customer_name=invoice.customer_name,
+        amount_ngn=invoice.amount_ngn,
+        deposit_ngn=deposit,
+        due_date=due_date,
+        payment_link="https://paystack.com/pay/kolocall-demo",
+        message=message,
+    )

@@ -1,0 +1,33 @@
+import * as React from "react";
+import { cn } from "@/lib/utils";
+
+const badgeVariants = React.cva("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2", {
+  variants: {
+    variant: {
+      default: "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
+      secondary: "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
+      destructive: "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
+      outline: "text-foreground",
+      success: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
+      warning: "border-amber-500/30 bg-amber-500/10 text-amber-400",
+      error: "border-crimson-500/30 bg-crimson-500/10 text-crimson-400",
+      info: "border-blue-500/30 bg-blue-500/10 text-blue-400",
+    },
+  },
+  defaultVariants: {
+    variant: "default",
+  },
+});
+
+interface BadgeProps
+  extends React.HTMLAttributes<HTMLDivElement>,
+    React.ComponentPropsWithRef<typeof React.cva> {
+  variant?: React.ComponentProps<typeof badgeVariants>["variant"];
+}
+
+const Badge = React.forwardRef<HTMLDivElement, BadgeProps>(({ className, variant, ...props }, ref) => (
+  <div ref={ref} className={cn(badgeVariants({ variant }), className)} {...props} />
+));
+Badge.displayName = "Badge";
+
+export { Badge, badgeVariants };

@@ -67,7 +67,7 @@ export default function Dashboard() {
     switch (event) {
       case "call_ringing": setCall({ ...p }); setFeed([]); setSettlement(null); break;
       case "call_active": setCall((c) => (c ? { ...c, status: "ACTIVE" } : c)); break;
-      case "transcript": if (p.speaker === "customer" || p.speaker === "agent") push({ kind: p.speaker, text: p.text, turn: p.turn }); break;
+      case "transcript": setAgentState(""); if (p.speaker === "customer" || p.speaker === "agent") push({ kind: p.speaker, text: p.text, turn: p.turn }); break;
       case "policy_trace": push({ kind: "trace", trace: p }); break;
       case "call_promised": setCall((c) => (c ? { ...c, status: "PROMISED" } : c)); loadSettlement(p.invoice_id); break;
       case "call_escalated": setCall((c) => (c ? { ...c, status: "ESCALATED" } : c)); notify("Escalation: the AI handed this to you."); break;

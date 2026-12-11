@@ -1,6 +1,6 @@
-def main():
-    print("Hello from kolocall-backend!")
+import uvicorn
 
+from app.config import settings
 
 if __name__ == "__main__":
-    main()
+    uvicorn.run("app.main:app", host="0.0.0.0", port=settings.port, reload=settings.app_env == "development")

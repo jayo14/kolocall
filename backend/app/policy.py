@@ -39,9 +39,13 @@ def validate_proposal(
     proposal: NegotiationProposal,
     invoice: Invoice,
     policy: MerchantPolicy,
+    force_escalate: str | None = None,
 ) -> PolicyAudit:
     reasons: List[str] = []
     verdict = "PASS"
+    if force_escalate:
+        verdict = "ESCALATED"
+        reasons.append(force_escalate)
 
     # Dispute escalation: forced regardless of the LLM's tone.
     dispute = proposal.dispute_detected or _has_dispute_trigger(

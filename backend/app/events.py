@@ -26,10 +26,11 @@ class EventHub:
     def disconnect(self, ws: WebSocket) -> None:
         self.clients.discard(ws)
 
-    async def publish(self, event: str, payload: dict[str, Any]) -> None:
+    async def publish(self, event: str, payload: dict[str, Any], *, remote: bool = True, keep: bool = True) -> None:
         payload = {**payload, "ts": datetime.now(timezone.utc).isoformat()}
         message = {"event": event, "payload": payload}
-        self.history = (self.history + [message])[-200:]
+        if keep:
+            self.history = (self.history + [message])[-300:]
         text = json.dumps(message, default=str)
         dead = []
         for ws in list(self.clients):
@@ -39,7 +40,8 @@ class EventHub:
                 dead.append(ws)
         for ws in dead:
             self.disconnect(ws)
-        asyncio.create_task(supabase_broadcast(CHANNEL, event, json.loads(text)["payload"]))
+        if remote:
+            asyncio.create_task(supabase_broadcast(CHANNEL, event, json.loads(text)["payload"]))
 
 
 hub = EventHub()

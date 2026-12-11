@@ -3,13 +3,19 @@
 import asyncio
 import json
 import os
+from datetime import datetime
 from typing import Optional, Tuple
 
 import httpx
 from groq import Groq
 
 from .config import settings
+import logging
+
+from .demo_brain import heuristic_proposal
 from .models import NegotiationProposal, MerchantPolicy, Invoice, Sentiment, LanguageRegister
+
+logger = logging.getLogger("kolocall")
 
 
 # ---------------------------------------------------------------------------
@@ -27,13 +33,16 @@ def get_groq() -> Groq:
 # ---------------------------------------------------------------------------
 # STT — Groq whisper-large-v3-turbo (FR-2.1)
 # ---------------------------------------------------------------------------
-async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm") -> str:
-    """Transcribe audio via Groq Whisper, tuned for Nigerian English + Pidgin."""
+async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime: str = "audio/webm") -> Optional[str]:
+    """Transcribe audio via Groq Whisper, tuned for Nigerian English + Pidgin.
+    Returns None when STT is unavailable (no key / API error)."""
+    if not settings.groq_api_key:
+        return None
     client = get_groq()
 
     def _transcribe() -> str:
         resp = client.audio.transcriptions.create(
-            file=(filename, audio_bytes, "audio/webm"),
+            file=(filename, audio_bytes, mime),
             model="whisper-large-v3-turbo",
             prompt=(
                 "Transcribe Nigerian English and Pidgin conversation. "
@@ -41,10 +50,15 @@ async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm") -> st
                 "no wahala, omo, fit, send, today, Friday, balance, kobo, naira."
             ),
             response_format="json",
+            temperature=0.0,
         )
-        return resp.text
+        return (resp.text or "").strip()
 
-    return await asyncio.to_thread(_transcribe)
+    try:
+        return await asyncio.to_thread(_transcribe)
+    except Exception as exc:
+        logger.warning("Whisper STT failed: %s", exc)
+        return None
 
 # ---------------------------------------------------------------------------
 # Brain — Groq openai/gpt-oss-120b with 20b fallback (FR-2.2)
@@ -61,7 +75,7 @@ Your JSON output must have exactly these keys:
 - intent: "offer_partial" | "request_extension" | "dispute" | "acknowledge" | "escalate"
 - offered_amount_ngn: number or null
 - promised_date: string or null
-- promised_days: integer or null (days from today)
+- promised_days: integer or null (days from "today" in the input until the customer says they will pay the balance; the same weekday as today means 7)
 - dispute_detected: boolean
 - sentiment: "COOPERATIVE" | "HESITANT" | "DISPUTED"
 - language_register: "PIDGIN_EN_MIX" | "NIGERIAN_ENGLISH" | "MIXED"
@@ -89,6 +103,7 @@ async def brain_negotiate(
     """
     user_prompt = json.dumps(
         {
+            "today": datetime.now().strftime("%A %d %B %Y"),
             "customer_said": transcript_customer,
             "invoice": {
                 "amount_ngn": invoice.amount_ngn,
@@ -104,6 +119,9 @@ async def brain_negotiate(
         },
         ensure_ascii=False,
     )
+
+    if not settings.groq_api_key:
+        return heuristic_proposal(transcript_customer, invoice, policy), "{}"
 
     client = get_groq()
 
@@ -127,56 +145,67 @@ async def brain_negotiate(
                 continue
         raise last_error
 
-    raw = await asyncio.to_thread(_call)
-
     try:
+        raw = await asyncio.wait_for(asyncio.to_thread(_call), timeout=12)
         data = json.loads(raw)
-    except json.JSONDecodeError:
-        data = {
-            "intent": "escalate",
-            "offered_amount_ngn": None,
-            "promised_date": None,
-            "promised_days": None,
-            "dispute_detected": True,
-            "sentiment": "DISPUTED",
-            "language_register": "MIXED",
-            "reply_text": "I'll need to flag this for review.",
-        }
+        proposal = NegotiationProposal(
+            intent=str(data.get("intent", "acknowledge")),
+            offered_amount_ngn=_num(data.get("offered_amount_ngn")),
+            promised_date=data.get("promised_date"),
+            promised_days=_int(data.get("promised_days")),
+            dispute_detected=bool(data.get("dispute_detected", False)),
+            sentiment=_enum(Sentiment, data.get("sentiment"), Sentiment.COOPERATIVE),
+            language_register=_enum(LanguageRegister, data.get("language_register"), LanguageRegister.MIXED),
+            reply_text=str(data.get("reply_text") or ""),
+        )
+        return proposal, raw
+    except Exception as exc:  # LLM down / bad JSON: degrade to heuristics, never drop the call
+        logger.warning("LLM brain failed (%s) — using heuristic fallback", exc)
+        return heuristic_proposal(transcript_customer, invoice, policy), "{}"
 
-    proposal = NegotiationProposal(
-        intent=data.get("intent", "acknowledge"),
-        offered_amount_ngn=data.get("offered_amount_ngn"),
-        promised_date=data.get("promised_date"),
-        promised_days=data.get("promised_days"),
-        dispute_detected=bool(data.get("dispute_detected", False)),
-        sentiment=Sentiment(data.get("sentiment", "COOPERATIVE")),
-        language_register=LanguageRegister(data.get("language_register", "MIXED")),
-        reply_text=data.get("reply_text", "Thank you."),
-    )
-    return proposal, raw
+
+def _num(v):
+    try:
+        return float(str(v).replace(",", "")) if v is not None else None
+    except ValueError:
+        return None
+
+
+def _int(v):
+    n = _num(v)
+    return int(n) if n is not None else None
+
+
+def _enum(cls, v, default):
+    try:
+        return cls(str(v).upper())
+    except ValueError:
+        return default
 
 # ---------------------------------------------------------------------------
-# TTS — ElevenLabs eleven_v4_turbo with browser speechSynthesis fallback (FR-2.3)
+# TTS — ElevenLabs eleven_v4_turbo -> eleven_flash_v2_5, else None so the
+# browser's speechSynthesis takes over (FR-2.3)
 # ---------------------------------------------------------------------------
-async def tts_synthesize(text: str) -> bytes:
-    """Synthesize speech via ElevenLabs. Returns MP3 audio bytes."""
-    import asyncio
+TTS_MODELS = ["eleven_v4_turbo", "eleven_flash_v2_5"]
 
+
+async def tts_synthesize(text: str) -> Optional[bytes]:
+    """Return MP3 bytes, or None when the client should use browser speech."""
+    if not settings.elevenlabs_api_key:
+        return None
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{settings.elevenlabs_voice_id}"
+    headers = {"xi-api-key": settings.elevenlabs_api_key, "Content-Type": "application/json"}
 
-    def _call() -> bytes:
-        headers = {
-            "xi-api-key": settings.elevenlabs_api_key,
-            "Content-Type": "application/json",
-        }
-        payload = {
-            "text": text,
-            "model_id": "eleven_v4_turbo",
-            "output_format": "mp3_44100_128",
-        }
-        with httpx.Client(timeout=30.0) as http:
-            resp = http.post(url, headers=headers, json=payload)
-            resp.raise_for_status()
-            return resp.content
+    def _call() -> Optional[bytes]:
+        for model in TTS_MODELS:
+            try:
+                with httpx.Client(timeout=8.0) as http:
+                    resp = http.post(url, headers=headers, params={"output_format": "mp3_44100_128"},
+                                     json={"text": text, "model_id": model})
+                    resp.raise_for_status()
+                    return resp.content
+            except Exception as exc:
+                logger.warning("ElevenLabs %s failed: %s", model, exc)
+        return None
 
     return await asyncio.to_thread(_call)

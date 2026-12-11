@@ -31,7 +31,10 @@ class MerchantPolicy(BaseModel):
     min_deposit_pct: float = 50.0
     max_extension_days: int = 5
     tone_mode: str = "WARM_BILINGUAL"
-    dispute_keywords: List[str] = ["refund", "damaged", "wrong item", "cancel", "scam"]
+    dispute_keywords: List[str] = [
+        "refund", "damaged", "wrong item", "cancel", "scam",
+        "delivery delayed", "never received", "fraud",
+    ]
 
 
 class Invoice(BaseModel):
@@ -75,4 +78,7 @@ class PolicyAudit(BaseModel):
     min_required_pct: float = 0.0
     within_extension_limit: bool = True
     verdict: str = "PASS"  # PASS | BLOCKED | ESCALATED
+    is_commitment: bool = False  # True only when a complete, in-policy deal is on the table
+    balance_ngn: Optional[float] = None
+    reasons: List[str] = []
     agent_reply_text: str

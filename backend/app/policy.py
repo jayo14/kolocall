@@ -1,13 +1,32 @@
+"""Deterministic policy validator (FR-3.1).
+
+Pure Python, no LLM. Every LLM-proposed commitment passes through here BEFORE the
+agent speaks a confirmation, so the model can never promise a discount, an
+over-long extension, or wave away a dispute.
+"""
+
+import re
 from typing import List
-from .models import MerchantPolicy, Invoice, NegotiationProposal, PolicyAudit
 
+from .models import Invoice, MerchantPolicy, NegotiationProposal, PolicyAudit
 
+# Always-on triggers from the PRD; merchant keywords are merged on top.
 DISPUTE_TRIGGERS = ["refund", "damaged", "wrong item", "cancel", "scam"]
+
+_MONEY_IN_TEXT = re.compile(r"[\d₦]|naira|\bk\b", re.IGNORECASE)
+_HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle"}
 
 
 def _has_dispute_trigger(text: str, keywords: List[str]) -> bool:
     lowered = text.lower()
-    return any(kw.lower() in lowered for kw in keywords)
+    return any(kw.lower() in lowered for kw in {*DISPUTE_TRIGGERS, *keywords})
+
+
+def _address(invoice: Invoice) -> str:
+    parts = invoice.customer_name.split()
+    if not parts:
+        return "there"
+    return " ".join(parts[:2]) if parts[0].lower() in _HONORIFICS and len(parts) > 1 else parts[0]
 
 
 def validate_proposal(
@@ -18,105 +37,127 @@ def validate_proposal(
     invoice: Invoice,
     policy: MerchantPolicy,
 ) -> PolicyAudit:
-    """
-    Deterministic policy validator. Runs BEFORE the agent speaks confirmation.
-    Pure Python — no LLM involved — so it cannot be hallucinated around.
-    """
     reasons: List[str] = []
     verdict = "PASS"
 
-    # --- Dispute Escalation Rule (FR-3.1) ---
-    # Any utterance containing dispute triggers forces ESCALATE regardless of LLM tone.
-    dispute_detected = proposal.dispute_detected or _has_dispute_trigger(
+    # Dispute escalation: forced regardless of the LLM's tone.
+    dispute = proposal.dispute_detected or _has_dispute_trigger(
         transcript_customer, policy.dispute_keywords
     )
-    if dispute_detected:
+    if dispute:
         verdict = "ESCALATED"
         reasons.append("dispute keyword detected in customer utterance")
 
-    # --- Deposit Floor Check (FR-3.1) ---
-    min_required = invoice.amount_ngn * (policy.min_deposit_pct / 100.0)
-    deposit_ratio_pct = 0.0
-    if proposal.offered_amount_ngn is not None and invoice.amount_ngn > 0:
-        deposit_ratio_pct = (proposal.offered_amount_ngn / invoice.amount_ngn) * 100.0
+    amount = invoice.amount_ngn
+    min_required = amount * policy.min_deposit_pct / 100.0
+    offered = proposal.offered_amount_ngn
+    if offered is not None and offered <= 0:
+        offered = None
+    ratio = (offered / amount * 100.0) if offered is not None and amount > 0 else 0.0
 
-    if proposal.offered_amount_ngn is not None:
-        if proposal.offered_amount_ngn < min_required:
+    if offered is not None and offered + 1e-6 < min_required:
+        if verdict != "ESCALATED":
+            verdict = "BLOCKED"
+        reasons.append(
+            f"offered ₦{offered:,.0f} ({ratio:.1f}%) below deposit floor "
+            f"₦{min_required:,.0f} ({policy.min_deposit_pct:g}%)"
+        )
+
+    paying_in_full = offered is not None and offered >= amount
+    days = proposal.promised_days
+    if days is not None and days < 0:
+        days = 0
+    within_ext = True
+    if days is not None and not paying_in_full:
+        within_ext = days <= policy.max_extension_days
+        if not within_ext:
             if verdict != "ESCALATED":
                 verdict = "BLOCKED"
             reasons.append(
-                f"offered ₦{proposal.offered_amount_ngn:,.0f} ({deposit_ratio_pct:.1f}%) "
-                f"below minimum deposit floor ₦{min_required:,.0f} ({policy.min_deposit_pct}%)"
+                f"balance in {days} days exceeds max extension of {policy.max_extension_days} days"
             )
 
-    # --- Extension Window Check (FR-3.1) ---
-    min_required_pct = (min_required / invoice.amount_ngn) * 100.0 if invoice.amount_ngn > 0 else 0.0
-    within_extension_limit = True
-    if proposal.promised_days is not None:
-        within_extension_limit = proposal.promised_days <= policy.max_extension_days
-        if not within_extension_limit:
-            if verdict != "ESCALATED":
-                verdict = "BLOCKED"
+    has_date = days is not None or bool(proposal.promised_date)
+    is_commitment = verdict == "PASS" and offered is not None and (paying_in_full or has_date)
+    balance = max(amount - offered, 0.0) if offered is not None else None
+    if verdict == "PASS":
+        if is_commitment:
             reasons.append(
-                f"promised {proposal.promised_days} days exceeds max extension "
-                f"{policy.max_extension_days} days"
+                f"deposit {ratio:.1f}% ≥ {policy.min_deposit_pct:g}% floor; "
+                f"balance within {policy.max_extension_days}-day window"
             )
+        else:
+            reasons.append("no binding commitment yet")
 
-    # --- Build agent reply based on verdict ---
-    agent_reply_text = _build_reply(
-        verdict=verdict,
-        proposal=proposal,
-        invoice=invoice,
-        policy=policy,
-        deposit_ratio_pct=deposit_ratio_pct,
+    reply = _build_reply(
+        verdict=verdict, proposal=proposal, invoice=invoice, policy=policy,
+        offered=offered, balance=balance or 0.0, is_commitment=is_commitment,
+        paying_in_full=paying_in_full, over_ext=not within_ext,
     )
 
     return PolicyAudit(
         turn_id=turn_id,
         transcript_customer=transcript_customer,
         extracted_terms=proposal,
-        deposit_ratio_pct=deposit_ratio_pct,
-        min_required_pct=min_required_pct,
-        within_extension_limit=within_extension_limit,
+        deposit_ratio_pct=ratio,
+        min_required_pct=policy.min_deposit_pct,
+        within_extension_limit=within_ext,
         verdict=verdict,
-        agent_reply_text=agent_reply_text,
+        is_commitment=is_commitment,
+        balance_ngn=balance,
+        reasons=reasons,
+        agent_reply_text=reply,
     )
 
 
-def _build_reply(
-    *,
-    verdict: str,
-    proposal: NegotiationProposal,
-    invoice: Invoice,
-    policy: MerchantPolicy,
-    deposit_ratio_pct: float,
-) -> str:
-    """Generate the verbal reply the agent speaks, consistent with the verdict."""
-    name = invoice.customer_name.split()[0] if invoice.customer_name else "there"
+def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_commitment,
+                 paying_in_full, over_ext) -> str:
+    name = _address(invoice)
+    biz = policy.business_name
 
     if verdict == "ESCALATED":
         return (
-            f"I understand, {name}. I'm not able to adjust that on this call. "
-            f"I'll let {policy.business_name} review this directly and get back to you. "
-            f"Your invoice of ₦{invoice.amount_ngn:,.0f} has been flagged for escalation."
+            f"I hear you, {name}, and I'm sorry for the stress. I can't change anything on this call, "
+            f"so I'll pass this straight to {biz} to review personally, and they'll reach out to you. "
+            f"Thank you for your time."
         )
 
     if verdict == "BLOCKED":
-        if proposal.dispute_detected:
+        floor = invoice.amount_ngn * policy.min_deposit_pct / 100.0
+        if over_ext and (offered is None or offered >= floor):
             return (
-                f"No wahala, {name}. I hear you, but I can't accept that offer on this call. "
-                f"I'll flag this for {policy.business_name} to review directly."
+                f"No wahala, {name}, I understand. But the balance must come within "
+                f"{policy.max_extension_days} days. Can you do that, or should I flag it for {biz}?"
             )
         return (
-            f"Sorry {name}, I can't agree to ₦{proposal.offered_amount_ngn:,.0f} upfront. "
-            f"Our policy requires at least {policy.min_deposit_pct}% (₦{invoice.amount_ngn * policy.min_deposit_pct / 100:,.0f}) "
-            f"as a deposit. Would you be able to meet that, or shall I escalate to {policy.business_name}?"
+            f"I understand, {name}, but I can't accept ₦{offered:,.0f} as the deposit. "
+            f"The minimum is ₦{floor:,.0f}, that's {policy.min_deposit_pct:g}% of the "
+            f"₦{invoice.amount_ngn:,.0f}. Abeg, can you do that today?"
         )
 
-    # verdict == PASS
-    balance = invoice.amount_ngn - (proposal.offered_amount_ngn or 0)
-    date_part = f" with the balance of ₦{balance:,.0f} on {proposal.promised_date}" if proposal.promised_date else ""
+    if is_commitment:
+        if paying_in_full:
+            return (
+                f"That's great, {name}. ₦{offered:,.0f} in full clears everything. "
+                f"I'm sending your payment link to WhatsApp right now."
+            )
+        when = f" on {proposal.promised_date}" if proposal.promised_date else ""
+        return (
+            f"No wahala at all, {name}. ₦{offered:,.0f} today works, with the "
+            f"₦{balance:,.0f} balance{when}. I'm sending your payment link to WhatsApp right now."
+        )
+
+    if offered is not None:  # deposit is fine but no balance date yet
+        return (
+            f"₦{offered:,.0f} today is fine, {name}. When exactly can you clear the "
+            f"₦{balance:,.0f} balance? It has to be within {policy.max_extension_days} days."
+        )
+
+    # No money on the table: keep the LLM's warm reply unless it tries to state numbers.
+    text = (proposal.reply_text or "").strip()
+    if text and not _MONEY_IN_TEXT.search(text):
+        return text
     return (
-        f"No wahala at all, {name}. ₦{proposal.offered_amount_ngn:,.0f} today works{date_part}. "
-        f"I'm sending your payment link to WhatsApp right now."
+        f"Hello {name}, this is KoloCall for {biz}. Your ₦{invoice.amount_ngn:,.0f} invoice is "
+        f"{invoice.days_overdue} days overdue. How much can you pay today?"
     )

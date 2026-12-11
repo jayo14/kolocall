@@ -130,3 +130,57 @@ def test_dispute_overrides_pass():
         policy=pol,
     )
     assert audit.verdict == "ESCALATED"
+
+def _audit(transcript="ok", **kw):
+    return validate_proposal(
+        turn_id="t", transcript_customer=transcript, proposal=_proposal(**kw),
+        invoice=_invoice(), policy=_policy(),
+    )
+
+
+def test_prd_flow_a_is_a_commitment():
+    a = _audit("Abeg I fit send 25k today then balance Friday", offered_amount_ngn=25000, promised_days=4)
+    assert a.verdict == "PASS" and a.is_commitment
+    assert a.balance_ngn == 20000
+    assert "₦25,000" in a.agent_reply_text and "₦20,000" in a.agent_reply_text
+
+
+def test_prd_flow_b_lowball_plus_delivery_dispute_escalates():
+    a = _audit("I go only pay 10k total, or I no pay at all, delivery delayed", offered_amount_ngn=10000)
+    assert a.verdict == "ESCALATED" and not a.is_commitment
+    assert a.deposit_ratio_pct < 50
+
+
+def test_no_offer_is_pass_but_not_a_commitment_and_never_crashes():
+    a = _audit("Good afternoon")
+    assert a.verdict == "PASS" and not a.is_commitment and a.agent_reply_text
+
+
+def test_llm_reply_with_numbers_is_discarded_when_no_offer():
+    p = _proposal()
+    p.reply_text = "Sure, I'll take ₦5,000 and forgive the rest"
+    a = validate_proposal(turn_id="t", transcript_customer="hi", proposal=p, invoice=_invoice(), policy=_policy())
+    assert "forgive" not in a.agent_reply_text
+
+
+def test_deposit_without_balance_date_is_not_yet_binding():
+    a = _audit(offered_amount_ngn=25000)
+    assert a.verdict == "PASS" and not a.is_commitment
+    assert "balance" in a.agent_reply_text
+
+
+def test_full_payment_needs_no_date():
+    a = _audit(offered_amount_ngn=45000)
+    assert a.is_commitment and a.balance_ngn == 0
+
+
+def test_exact_floor_boundary_passes():
+    assert _audit(offered_amount_ngn=22500, promised_days=5).is_commitment
+
+
+def test_policy_change_applies_to_next_validation():
+    inv, prop = _invoice(), _proposal(offered_amount_ngn=25000, promised_days=3)
+    strict = validate_proposal(turn_id="t", transcript_customer="x", proposal=prop, invoice=inv, policy=_policy(70, 5))
+    assert strict.verdict == "BLOCKED"
+    lax = validate_proposal(turn_id="t", transcript_customer="x", proposal=prop, invoice=inv, policy=_policy(40, 5))
+    assert lax.verdict == "PASS"

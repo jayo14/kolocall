@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Optional
 
 from .disputes import find_dispute
+from .timeutil import now_lagos
 from .models import (
     Invoice, LanguageRegister, MerchantPolicy, NegotiationProposal, Sentiment,
 )
@@ -52,7 +53,7 @@ def extract_amount(text: str) -> Optional[float]:
 
 def extract_when(text: str, today: Optional[datetime] = None) -> tuple[Optional[str], Optional[int]]:
     """Return (label, days_from_today) for phrases like 'Friday', 'tomorrow', 'in 10 days'."""
-    today = today or datetime.now()
+    today = today or now_lagos()
     t = text.lower()
     m = re.search(r"(\d+)\s*days?", t)
     if m:

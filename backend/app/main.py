@@ -3,7 +3,6 @@
 import asyncio
 import json
 import time
-from datetime import datetime, timedelta
 from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -16,6 +15,7 @@ from .models import CallSession, Invoice, InvoiceStatus
 from .policy import validate_proposal
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, require_token, verify_join_token, warn_if_open
 from .store import store
+from .timeutil import due_date
 from .supabase import supabase_enabled
 from .voice import brain_negotiate, sniff_audio, stt_transcribe, tts_synthesize
 
@@ -30,6 +30,7 @@ app.add_middleware(
 )
 
 MAX_BLOCKED_TURNS = 3  # after this many rejected offers the agent hands over to the merchant
+MAX_STALLED_TURNS = 8  # ...or after this many turns without any binding commitment
 PAYMENT_LINK = "https://paystack.com/pay/kolocall-demo"  # simulated: no live Paystack in MVP scope
 
 
@@ -149,7 +150,8 @@ async def start_call(req: StartCallRequest):
         raise HTTPException(409, "Another call is already in progress")
 
     call = CallSession(id=new_call_id(), invoice_id=inv.id,
-                       customer_name=inv.customer_name, status="RINGING")
+                       customer_name=inv.customer_name, status="RINGING",
+                       policy_snapshot=store.policy.model_copy(deep=True))
     store.calls[call.id] = call
     store.history[call.id] = []
     inv.status = InvoiceStatus.RINGING
@@ -239,10 +241,11 @@ async def _speak(ws: WebSocket, text: str, **extra) -> None:
         await ws.send_bytes(audio)
 
 
-def _greeting(inv: Invoice) -> str:
+def _greeting(inv: Invoice, policy) -> str:
     name = inv.customer_name.split()[-1] if inv.customer_name.lower().startswith("sister") else inv.customer_name.split()[0]
     return (
-        f"Hello {name}, good day! This is KoloCall calling for {store.policy.business_name}. "
+        f"Hello {name}, good day! This is KoloCall, an automated assistant calling for {policy.business_name}. "
+        f"This call is transcribed so your payment plan can be recorded. "
         f"Abeg, your ₦{inv.amount_ngn:,.0f} invoice for {inv.item_description.lower()} is {inv.days_overdue} days overdue. "
         f"How much can you pay today, and when can you clear the balance?"
     )
@@ -270,12 +273,13 @@ async def call_websocket(ws: WebSocket, call_id: str):
     await hub.publish("call_active", {"call_id": call_id, "status": "ACTIVE", "invoice_id": inv.id})
     await _push_invoice(inv)
 
-    greeting = _greeting(inv)
+    policy = session.policy_snapshot or store.policy
+    greeting = _greeting(inv, policy)
     history.append({"speaker": "agent", "text": greeting})
     await hub.publish("transcript", {"call_id": call_id, "turn": 0, "speaker": "agent", "text": greeting})
     await _speak(ws, greeting, final=False)
 
-    turn, blocked = 0, 0
+    turn, blocked, stalled = 0, 0, 0
     closed = False
     try:
         while True:
@@ -326,25 +330,34 @@ async def call_websocket(ws: WebSocket, call_id: str):
             await ws.send_text(json.dumps({"type": "customer", "text": text}))
 
             proposal, _ = await brain_negotiate(
-                transcript_customer=text, invoice=inv, policy=store.policy, conversation_history=history,
+                transcript_customer=text, invoice=inv, policy=policy, conversation_history=history,
             )
             history.append({"speaker": "customer", "text": text})
-            audit = validate_proposal(
-                turn_id=f"turn_{turn:02d}", transcript_customer=text, proposal=proposal,
-                invoice=inv, policy=store.policy,
-                force_escalate=(f"{MAX_BLOCKED_TURNS} out-of-policy offers in a row"
-                                if blocked >= MAX_BLOCKED_TURNS else None),
-            )
+            def _validate(force: Optional[str] = None):
+                return validate_proposal(
+                    turn_id=f"turn_{turn:02d}", transcript_customer=text, proposal=proposal,
+                    invoice=inv, policy=policy, force_escalate=force,
+                )
+
+            audit = _validate()
+            # Hand over to the merchant after repeated dead ends, but never override a valid deal.
+            if not audit.is_commitment and audit.verdict != "ESCALATED":
+                if blocked >= MAX_BLOCKED_TURNS:
+                    audit = _validate(f"{MAX_BLOCKED_TURNS} out-of-policy offers in a row")
+                elif stalled >= MAX_STALLED_TURNS - 1:
+                    audit = _validate(f"no commitment after {MAX_STALLED_TURNS} turns")
             if audit.verdict == "BLOCKED":
                 blocked += 1
             elif audit.is_commitment:
                 blocked = 0
+            if not audit.is_commitment:
+                stalled += 1
             latency_ms = int((time.perf_counter() - t0) * 1000)
 
             trace = audit.model_dump(mode="json")
             trace.update(call_id=call_id, latency_ms=latency_ms,
-                         policy={"min_deposit_pct": store.policy.min_deposit_pct,
-                                 "max_extension_days": store.policy.max_extension_days})
+                         policy={"min_deposit_pct": policy.min_deposit_pct,
+                                 "max_extension_days": policy.max_extension_days})
             await hub.publish("policy_trace", trace)
             inv.sentiment = proposal.sentiment
             history.append({"speaker": "agent", "text": audit.agent_reply_text})
@@ -359,7 +372,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 outcome = "PROMISED"
                 inv.status, session.status = InvoiceStatus.PROMISED, "PROMISED"
                 inv.agreed_deposit_ngn = audit.extracted_terms.offered_amount_ngn
-                inv.promised_balance_date = _due_label(audit.extracted_terms)
+                inv.promised_balance_date, inv.promised_balance_iso = _due_label(audit.extracted_terms)
 
             await _speak(ws, audit.agent_reply_text, verdict=audit.verdict, final=outcome is not None,
                          outcome=outcome, latency_ms=latency_ms)
@@ -381,14 +394,16 @@ async def call_websocket(ws: WebSocket, call_id: str):
             await hub.publish("call_ended", {"call_id": call_id, "status": session.status, "invoice_id": inv.id})
 
 
-def _due_label(terms) -> str:
+def _due_label(terms) -> tuple[str, Optional[str]]:
+    """(human label, ISO date in Africa/Lagos) for the balance due date."""
     if terms.offered_amount_ngn is not None and terms.promised_days is None and not terms.promised_date:
-        return "Paid in full"
+        return "Paid in full", None
     if terms.promised_days is not None:
-        d = datetime.now() + timedelta(days=terms.promised_days)
-        label = d.strftime("%a %d %b")
-        return f"{terms.promised_date} ({label})" if terms.promised_date and not terms.promised_date.startswith("in ") else label
-    return terms.promised_date or "TBC"
+        d = due_date(terms.promised_days)
+        short = d.strftime("%a %d %b")
+        label = f"{terms.promised_date} ({short})" if terms.promised_date and not terms.promised_date.startswith("in ") else short
+        return label, d.date().isoformat()
+    return terms.promised_date or "TBC", None
 
 
 # --------------------------------------------------------------------------- FR-5 WhatsApp settlement

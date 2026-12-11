@@ -47,6 +47,7 @@ class Invoice(BaseModel):
     status: InvoiceStatus = InvoiceStatus.OVERDUE
     agreed_deposit_ngn: Optional[float] = None
     promised_balance_date: Optional[str] = None
+    promised_balance_iso: Optional[str] = None  # absolute date, Africa/Lagos
     sentiment: Optional[Sentiment] = None
 
 
@@ -57,6 +58,7 @@ class CallSession(BaseModel):
     status: str = "RINGING"  # RINGING | ACTIVE | COMPLETED | ESCALATED
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    policy_snapshot: Optional[MerchantPolicy] = None  # rules are frozen when the call starts
 
 
 class NegotiationProposal(BaseModel):

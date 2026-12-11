@@ -179,3 +179,47 @@ def test_sniff_audio_formats():
     assert sniff_audio(b"\x1a\x45\xdf\xa3" + b"0" * 20)[1] == "audio/webm"
     assert sniff_audio(b"\x00\x00\x00\x20ftypisom" + b"0" * 20)[1] == "audio/mp4"
     assert sniff_audio(b"OggS" + b"0" * 20)[1] == "audio/ogg"
+
+
+def test_good_offer_after_three_blocked_is_still_accepted(client):
+    _, ws, cm = _open(client)
+    _turns(ws, "I fit pay 5k", "ok 8k then", "10k abeg")
+    (msgs,) = _turns(ws, "ok I fit drop 25,000 today and balance in 3 days")
+    assert msgs[-1]["outcome"] == "PROMISED"
+    cm.__exit__(None, None, None)
+
+
+def test_call_stalls_out_after_eight_turns_without_a_deal(client):
+    _, ws, cm = _open(client)
+    last = None
+    for _ in range(8):
+        (msgs,) = _turns(ws, "hello, who is this please")
+        last = msgs[-1]
+        if last.get("outcome"):
+            break
+    assert last["outcome"] == "ESCALATED"
+    cm.__exit__(None, None, None)
+
+
+def test_policy_is_frozen_for_the_call_in_progress(client):
+    _, ws, cm = _open(client)
+    client.post("/policy", json={"min_deposit_pct": 95})  # merchant tightens mid-call
+    (msgs,) = _turns(ws, "I fit drop 25,000 today and balance in 3 days")
+    assert msgs[-1]["outcome"] == "PROMISED"  # old 50% rule still governs this call
+    cm.__exit__(None, None, None)
+
+
+def test_greeting_discloses_automation_and_transcription(client):
+    started = client.post("/calls/start", json={"invoice_id": "inv_001"}).json()
+    with client.websocket_connect(f"/ws/call/{started['call_id']}?jt={started['join_token']}") as ws:
+        g = json.loads(ws.receive_text())["text"].lower()
+    assert "automated assistant" in g and "transcribed" in g
+
+
+def test_promise_stores_absolute_lagos_date(client):
+    _, ws, cm = _open(client)
+    _turns(ws, "I fit drop 25,000 today and balance in 4 days")
+    iso = client.get("/invoices/inv_001").json()["promised_balance_iso"]
+    from app.timeutil import due_date
+    assert iso == due_date(4).date().isoformat()
+    cm.__exit__(None, None, None)

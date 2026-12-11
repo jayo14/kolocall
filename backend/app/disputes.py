@@ -1,0 +1,67 @@
+"""Dispute detection for FR-3.1: robust to transcription noise, still conservative.
+
+Substring matching had both false positives ("cancellation fee is fine") and false
+negatives (Whisper writes "refunt", "scamm"). This matcher uses word boundaries,
+tolerates small spelling variants of single-word triggers, and ignores a trigger
+only when it is clearly negated right before it ("not a scam", "no refund needed").
+"""
+
+import re
+from difflib import SequenceMatcher
+from typing import Iterable, Optional
+
+# Phrase triggers shipped with the product; merchant keywords are merged on top.
+DISPUTE_TRIGGERS = (
+    "refund", "damaged", "wrong item", "cancel", "scam",
+    "delivery delayed", "delayed delivery", "never received", "fraud",
+)
+
+_NEGATORS = {"no", "not", "never", "dont", "don't", "wont", "won't", "without", "nothing", "nobody", "hardly"}
+_GAP = {"a", "an", "any", "the", "be", "is", "was", "need", "of", "for", "my", "want", "wan", "to", "wanna", "really"}
+_MAX_GAP = 3  # filler words allowed between a negator and the trigger ("not a scam", "don't want to cancel")
+_TOKEN = re.compile(r"[a-z0-9']+")
+_FUZZY_MIN_LEN = 5  # don't fuzzy-match very short words ("cancel" ok, "wrong" ok, "fraud" ok)
+_FUZZY_RATIO = 0.8
+
+
+def _tokens(text: str) -> list[str]:
+    return _TOKEN.findall(text.lower().replace("’", "'"))
+
+
+def _word_match(token: str, trigger: str) -> bool:
+    if token == trigger:
+        return True
+    # plurals / tenses: refunds, cancelled, cancelling, scammed
+    if len(trigger) >= 4 and token.startswith(trigger[: max(4, len(trigger) - 1)]) and len(token) <= len(trigger) + 4:
+        return True
+    if len(trigger) >= _FUZZY_MIN_LEN and abs(len(token) - len(trigger)) <= 2:
+        return SequenceMatcher(None, token, trigger).ratio() >= _FUZZY_RATIO
+    return False
+
+
+def _negated(toks: list[str], i: int) -> bool:
+    """True if the trigger at toks[i] is directly negated: negator + only filler words + trigger.
+    "I no pay, scam" is NOT negated (the 'no' belongs to 'pay'), "this is not a scam" is."""
+    j, skipped = i - 1, 0
+    while j >= 0 and toks[j] in _GAP and skipped < _MAX_GAP:
+        j -= 1
+        skipped += 1
+    return j >= 0 and toks[j] in _NEGATORS
+
+
+def find_dispute(text: str, keywords: Iterable[str] = ()) -> Optional[str]:
+    """Return the first un-negated dispute trigger found in `text`, else None."""
+    toks = _tokens(text)
+    triggers = {t.lower().strip() for t in (*DISPUTE_TRIGGERS, *keywords) if t and t.strip()}
+    for trig in sorted(triggers):
+        parts = _tokens(trig)
+        n = len(parts)
+        if not n:
+            continue
+        for i in range(len(toks) - n + 1):
+            window = toks[i : i + n]
+            if all(_word_match(w, p) for w, p in zip(window, parts)):
+                if _negated(toks, i):
+                    continue
+                return trig
+    return None

@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@radix-ui/react-slider": "^1.6.4",
-    "@supabase/supabase-js": "^2.120.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.89.0",
@@ -20,12 +19,13 @@
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/postcss": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "postcss": "^8.5.34",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }

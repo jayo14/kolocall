@@ -1,50 +1,61 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 
-  /* KoloCall brand colors (PRD §8) */
-  --color-slate-900-custom: #090D16;
-  --color-slate-800-custom: #111827;
-  --color-emerald-500: #10B981;
-  --color-amber-500: #F59E0B;
-  --color-crimson-500: #EF4444;
-
-  --color-background: #090D16;
-  --color-foreground: #F8FAFC;
+  /* KoloCall palette (PRD §8) */
+  --color-background: #090d16;
+  --color-foreground: #f8fafc;
+  --color-surface: #111827;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-crimson-400: #f87171;
+  --color-crimson-500: #ef4444;
+  --color-ring: #10b981;
+  --color-muted-foreground: #94a3b8;
 }
 
-:root {
-  --background: #090D16;
-  --foreground: #F8FAFC;
-}
+:root { --background: #090d16; --foreground: #f8fafc; }
 
+html, body { background: #090d16; }
 body {
-  background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
+  background-image:
+    radial-gradient(60rem 30rem at 85% -10%, rgba(16,185,129,.07), transparent 60%),
+    radial-gradient(40rem 30rem at -10% 110%, rgba(245,158,11,.05), transparent 60%);
+  background-attachment: fixed;
 }
 
-/* Custom utilities */
-.ring-pulse {
-  animation: ringPulse 2s infinite;
-}
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
+.ring-pulse { animation: ringPulse 1.6s infinite; }
 @keyframes ringPulse {
-  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-  70% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(16,185,129,.55), 0 0 0 0 rgba(16,185,129,.3); }
+  70% { box-shadow: 0 0 0 28px rgba(16,185,129,0), 0 0 0 56px rgba(16,185,129,0); }
+  100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); }
 }
 
-.waveform-bar {
-  transition: height 0.05s ease-out;
+.phone-shake { animation: shake 1.6s infinite; }
+@keyframes shake {
+  0%, 60%, 100% { transform: rotate(0); }
+  5%, 15%, 25% { transform: rotate(-14deg); }
+  10%, 20%, 30% { transform: rotate(14deg); }
 }
 
-.glass-panel {
-  background: rgba(17, 24, 39, 0.7);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.eq-bar { transition: height 90ms ease-out; }
+.glass-panel { background: rgba(17,24,39,.7); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.08); }
+
+@keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.slide-in { animation: slideIn .28s ease-out both; }
+
+@keyframes flash { 0% { background: rgba(16,185,129,.28); } 100% { background: transparent; } }
+.row-flash { animation: flash 1.4s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-pulse, .phone-shake, .slide-in, .row-flash { animation: none; }
 }

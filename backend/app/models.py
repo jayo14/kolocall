@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional, List
 from pydantic import BaseModel, Field
@@ -31,7 +31,10 @@ class MerchantPolicy(BaseModel):
     min_deposit_pct: float = 50.0
     max_extension_days: int = 5
     tone_mode: str = "WARM_BILINGUAL"
-    dispute_keywords: List[str] = ["refund", "damaged", "wrong item", "cancel", "scam"]
+    dispute_keywords: List[str] = [
+        "refund", "damaged", "wrong item", "cancel", "scam",
+        "delivery delayed", "never received", "fraud",
+    ]
 
 
 class Invoice(BaseModel):
@@ -44,6 +47,7 @@ class Invoice(BaseModel):
     status: InvoiceStatus = InvoiceStatus.OVERDUE
     agreed_deposit_ngn: Optional[float] = None
     promised_balance_date: Optional[str] = None
+    promised_balance_iso: Optional[str] = None  # absolute date, Africa/Lagos
     sentiment: Optional[Sentiment] = None
 
 
@@ -52,8 +56,9 @@ class CallSession(BaseModel):
     invoice_id: str
     customer_name: str
     status: str = "RINGING"  # RINGING | ACTIVE | COMPLETED | ESCALATED
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    policy_snapshot: Optional[MerchantPolicy] = None  # rules are frozen when the call starts
 
 
 class NegotiationProposal(BaseModel):
@@ -75,4 +80,7 @@ class PolicyAudit(BaseModel):
     min_required_pct: float = 0.0
     within_extension_limit: bool = True
     verdict: str = "PASS"  # PASS | BLOCKED | ESCALATED
+    is_commitment: bool = False  # True only when a complete, in-policy deal is on the table
+    balance_ngn: Optional[float] = None
+    reasons: List[str] = []
     agent_reply_text: str

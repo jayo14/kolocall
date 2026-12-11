@@ -8,6 +8,7 @@ from typing import Any, Set
 
 from fastapi import WebSocket
 
+from .redact import redact_for_remote
 from .supabase import supabase_broadcast
 
 logger = logging.getLogger("kolocall")
@@ -41,9 +42,9 @@ class EventHub:
                 dead.append(ws)
         for ws in dead:
             self.disconnect(ws)
-        if remote:
-            remote_payload = {k: v for k, v in payload.items() if k != "join_token"}  # capability must never leave the server
-            self._tasks.add(t := asyncio.create_task(supabase_broadcast(CHANNEL, event, remote_payload)))
+        safe = redact_for_remote(event, payload) if remote else None
+        if safe is not None:  # PII-free projection only; the join token can never be in it
+            self._tasks.add(t := asyncio.create_task(supabase_broadcast(CHANNEL, event, safe)))
             t.add_done_callback(self._tasks.discard)
 
 

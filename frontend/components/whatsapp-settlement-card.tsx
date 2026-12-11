@@ -1,107 +1,46 @@
 "use client";
 
 import { useState } from "react";
+import { CheckCircle2, Copy, MessageCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Copy, Send, Phone, CheckCircle2, X } from "lucide-react";
+import { inr, type Settlement } from "@/lib/api";
 
-interface WhatsAppSettlementCardProps {
-  customerName: string;
-  amountNgN: number;
-  depositNgN: number;
-  dueDate: string;
-  paymentLink: string;
-  onClose: () => void;
-}
-
-export function WhatsAppSettlementCard({ customerName, amountNgN, depositNgN, dueDate, paymentLink, onClose }: WhatsAppSettlementCardProps) {
+/** FR-5: auto-generated WhatsApp follow-up with Copy / Open WhatsApp. */
+export function WhatsAppSettlementCard({ s, onClose }: { s: Settlement; onClose?: () => void }) {
   const [copied, setCopied] = useState(false);
 
-  const message = `Hello ${customerName}, thank you for speaking with KoloCall. 
-
-Payment commitment confirmed:
-• Invoice amount: ₦${amountNgN.toLocaleString()}
-• Deposit to pay now: ₦${depositNgN.toLocaleString()}
-• Balance due by: ${dueDate}
-
-Pay here: ${paymentLink}
-
-Once paid, reply with your teller number or transfer reference. Thank you!`;
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(message);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(s.message); } catch {
+      const ta = document.createElement("textarea"); ta.value = s.message; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    setCopied(true); setTimeout(() => setCopied(false), 1800);
   };
-
-  const handleOpenWhatsApp = () => {
-    const encoded = encodeURIComponent(message);
-    const phone = "234"; // placeholder - merchant's WhatsApp number
-    window.open(`https://wa.me/${phone}?text=${encoded}`, "_blank");
+  const open = () => {
+    const phone = s.customer_phone.replace(/\D/g, "");
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(s.message)}`, "_blank", "noopener");
   };
 
   return (
-    <Card className="border-emerald-500/30 bg-emerald-500/5 shadow-[0_0_30px_rgba(16,185,129,0.15)]">
-      <CardHeader className="flex flex-row items-center justify-between pb-3">
-        <CardTitle className="text-sm font-bold text-emerald-400 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4" /> Settlement Ready
-        </CardTitle>
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          <X className="w-4 h-4" />
-        </Button>
-      </CardHeader>
-      <CardContent className="p-4 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-xs text-emerald-400 uppercase tracking-wider mb-1">Customer</div>
-            <div className="font-semibold text-slate-100">{customerName}</div>
+    <section className="slide-in rounded-2xl border border-emerald-500/40 bg-emerald-500/[.06] p-4 shadow-[0_0_40px_-12px_rgba(16,185,129,.5)]" aria-label="WhatsApp settlement">
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-emerald-400"><CheckCircle2 className="h-4 w-4" /> Settlement ready · {s.customer_name}</h3>
+        {onClose && <button onClick={onClose} aria-label="Dismiss" className="text-slate-500 hover:text-slate-200"><X className="h-4 w-4" /></button>}
+      </div>
+      <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+        {[["Deposit now", inr(s.deposit_ngn)], ["Balance", inr(s.balance_ngn)], ["Due", s.due_date]].map(([k, v]) => (
+          <div key={k} className="rounded-xl border border-white/10 bg-black/20 px-2 py-2">
+            <div className="text-[9px] uppercase tracking-widest text-slate-500">{k}</div>
+            <div className="num mt-0.5 truncate text-sm font-bold text-slate-100" title={v}>{v}</div>
           </div>
-          <BadgeVariant className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30">PROMISED</BadgeVariant>
-        </div>
-        <div className="grid grid-cols-2 gap-4 text-xs">
-          <div className="p-3 rounded-lg border border-white/10 bg-slate-800/50">
-            <div className="text-slate-400 text-[10px] uppercase mb-1">Invoice Amount</div>
-            <div className="font-mono font-bold text-emerald-400">₦{amountNgN.toLocaleString()}</div>
-          </div>
-          <div className="p-3 rounded-lg border border-white/10 bg-slate-800/50">
-            <div className="text-slate-400 text-[10px] uppercase mb-1">Deposit Now</div>
-            <div className="font-mono font-bold text-emerald-400">₦{depositNgN.toLocaleString()}</div>
-          </div>
-        </div>
-        <div className="p-3 rounded-lg border border-white/10 bg-slate-800/50">
-          <div className="text-slate-400 text-[10px] uppercase mb-1">Balance Due By</div>
-          <div className="font-mono font-bold text-slate-100">{dueDate}</div>
-        </div>
-        <div className="bg-slate-900/50 rounded-lg p-3 border border-white/10">
-          <div className="text-slate-400 text-[10px] uppercase mb-2">WhatsApp Message</div>
-          <div className="relative">
-            <textarea
-              readOnly
-              value={message}
-              className="w-full h-24 text-xs text-slate-300 bg-transparent font-mono leading-relaxed resize-none pb-8"
-            />
-            <div className="absolute bottom-1.5 right-2 text-[10px] text-slate-500">
-              Tap to copy message
-            </div>
-          </div>
-        </div>
-        <div className="flex gap-3">
-          <Button variant="outline" size="sm" onClick={handleCopy} className="flex-1">
-            {copied ? <CheckCircle2 className="w-4 h-4 mr-2" /> : <Copy className="w-4 h-4 mr-2" />} {copied ? "Copied!" : "Copy Message"}
-          </Button>
-          <Button size="sm" onClick={handleOpenWhatsApp} className="flex-1 bg-emerald-500 text-black hover:bg-emerald-400">
-            <Send className="w-4 h-4 mr-2" /> Open WhatsApp
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function BadgeVariant({ className, children }: { className: string; children: React.ReactNode }) {
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${className}`}>
-      {children}
-    </span>
+        ))}
+      </div>
+      <div className="rounded-xl bg-[#0b3d2e]/60 p-3 text-[12px] leading-relaxed text-emerald-50">
+        <pre className="whitespace-pre-wrap font-sans">{s.message}</pre>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <Button variant="outline" size="sm" onClick={copy} className="flex-1">{copied ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}{copied ? "Copied" : "Copy"}</Button>
+        <Button size="sm" onClick={open} className="flex-1 bg-emerald-500 text-black hover:bg-emerald-400"><MessageCircle className="h-4 w-4" /> Open WhatsApp</Button>
+      </div>
+    </section>
   );
 }

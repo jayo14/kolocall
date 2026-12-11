@@ -207,3 +207,19 @@ def test_full_payment_phrase_grounds_invoice_amount():
 def test_ungrounded_lowball_cannot_hide_a_dispute():
     a = _audit("this is a scam", offered_amount_ngn=45000)
     assert a.verdict == "ESCALATED"
+
+
+def test_floor_is_exact_in_kobo_and_rounds_up():
+    from app.policy import min_deposit_floor
+    assert min_deposit_floor(45000, 50) == 22500.0
+    assert min_deposit_floor(100.01, 33.3) == 33.31  # 33.30333 -> next kobo
+    # one kobo under the floor is blocked, the floor itself passes
+    assert _audit("I fit pay 22499.99", offered_amount_ngn=22499.99, promised_days=2).verdict == "BLOCKED"
+    assert _audit("I fit pay 22500", offered_amount_ngn=22500.0, promised_days=2).verdict == "PASS"
+
+
+def test_model_free_text_is_never_spoken():
+    p = _proposal()
+    p.reply_text = "Don't worry, you can just pay whenever you like"  # no digits, still not allowed
+    a = validate_proposal(turn_id="t", transcript_customer="hello", proposal=p, invoice=_invoice(), policy=_policy())
+    assert "whenever you like" not in a.agent_reply_text

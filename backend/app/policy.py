@@ -6,13 +6,13 @@ over-long extension, or wave away a dispute.
 """
 
 import re
+from decimal import Decimal, ROUND_CEILING
 from typing import List
 
 from .demo_brain import extract_amounts
 from .disputes import find_dispute
 from .models import Invoice, MerchantPolicy, NegotiationProposal, PolicyAudit
 
-_MONEY_IN_TEXT = re.compile(r"[\d₦]|naira|\bk\b", re.IGNORECASE)
 _HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle"}
 
 
@@ -32,6 +32,17 @@ def ground_offer(transcript: str, offered: float | None, invoice_amount: float) 
     if abs(offered - invoice_amount) < 1.0 and _FULL_PAYMENT.search(transcript):
         return offered, None
     return None, f"amount ₦{offered:,.0f} reported by the model was not found in the customer's words; ignored"
+
+
+def _kobo(naira: float) -> int:
+    """Integer kobo, so comparisons are exact (no float epsilon games)."""
+    return int((Decimal(str(naira)) * 100).to_integral_value())
+
+
+def min_deposit_floor(amount_ngn: float, pct: float) -> float:
+    """Smallest acceptable deposit, rounded UP to the next kobo."""
+    kobo = (Decimal(str(amount_ngn)) * 100 * Decimal(str(pct)) / 100).to_integral_value(rounding=ROUND_CEILING)
+    return float(kobo / 100)
 
 
 def _address(invoice: Invoice) -> str:
@@ -69,13 +80,13 @@ def validate_proposal(
     if note:
         reasons.append(note)
         proposal = proposal.model_copy(update={"offered_amount_ngn": None})
-    min_required = amount * policy.min_deposit_pct / 100.0
+    min_required = min_deposit_floor(amount, policy.min_deposit_pct)
     offered = proposal.offered_amount_ngn
     if offered is not None and offered <= 0:
         offered = None
     ratio = (offered / amount * 100.0) if offered is not None and amount > 0 else 0.0
 
-    if offered is not None and offered + 1e-6 < min_required:
+    if offered is not None and _kobo(offered) < _kobo(min_required):
         if verdict != "ESCALATED":
             verdict = "BLOCKED"
         reasons.append(
@@ -83,7 +94,7 @@ def validate_proposal(
             f"₦{min_required:,.0f} ({policy.min_deposit_pct:g}%)"
         )
 
-    paying_in_full = offered is not None and offered >= amount
+    paying_in_full = offered is not None and _kobo(offered) >= _kobo(amount)
     days = proposal.promised_days
     if days is not None and days < 0:
         days = 0
@@ -143,7 +154,7 @@ def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_com
         )
 
     if verdict == "BLOCKED":
-        floor = invoice.amount_ngn * policy.min_deposit_pct / 100.0
+        floor = min_deposit_floor(invoice.amount_ngn, policy.min_deposit_pct)
         if over_ext and (offered is None or offered >= floor):
             return (
                 f"No wahala, {name}, I understand. But the balance must come within "
@@ -173,11 +184,8 @@ def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_com
             f"₦{balance:,.0f} balance? It has to be within {policy.max_extension_days} days."
         )
 
-    # No money on the table: keep the LLM's warm reply unless it tries to state numbers.
-    text = (proposal.reply_text or "").strip()
-    if text and not _MONEY_IN_TEXT.search(text):
-        return text
+    # No money on the table. The model's free text is never spoken: a fixed, audited prompt only.
     return (
         f"Hello {name}, this is KoloCall for {biz}. Your ₦{invoice.amount_ngn:,.0f} invoice is "
-        f"{invoice.days_overdue} days overdue. How much can you pay today?"
+        f"{invoice.days_overdue} days overdue. How much can you pay today, and when can you clear the balance?"
     )

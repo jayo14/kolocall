@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -21,7 +22,7 @@ const EVENTS = [
 export function useRealtime(handler: RealtimeHandler): LinkState {
   const [link, setLink] = useState<LinkState>("connecting");
   const ref = useRef(handler);
-  ref.current = handler;
+  useEffect(() => { ref.current = handler; });
 
   useEffect(() => {
     let stopped = false;

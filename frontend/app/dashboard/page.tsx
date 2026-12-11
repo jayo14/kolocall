@@ -29,6 +29,16 @@ const scripts = () => ({
   B: { label: "Flow B · lowball + dispute", lines: ["I go only pay 10k total, or I no pay at all, delivery delayed."] },
 });
 
+function Kpi({ label, value, tone, sub }: { label: string; value: string; tone?: string; sub?: string }) {
+return (
+  <div className="rounded-2xl border border-white/10 bg-surface/80 p-4">
+    <div className="text-[10px] uppercase tracking-widest text-slate-400">{label}</div>
+    <div className={`num mt-1 text-2xl font-bold ${tone ?? ""}`}>{value}</div>
+    {sub && <div className="mt-1 text-[11px] text-slate-500">{sub}</div>}
+  </div>
+);
+}
+
 export default function Dashboard() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [policy, setPolicy] = useState<Policy>({ business_name: "Okapi Creative Studio", min_deposit_pct: 50, max_extension_days: 5 });
@@ -49,7 +59,7 @@ export default function Dashboard() {
   const botWs = useRef<WebSocket | null>(null);
   const feedEnd = useRef<HTMLDivElement>(null);
   const lastLevel = useRef(0);
-  callRef.current = call;
+  useEffect(() => { callRef.current = call; }, [call]);
 
   const notify = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500); };
   const push = useCallback((item: DistributiveOmit<FeedItem, "id">) => setFeed((f) => [...f, { ...item, id: ++idRef.current } as FeedItem]), []);
@@ -89,8 +99,10 @@ export default function Dashboard() {
     }
   });
 
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => { loadState().catch(() => notify("Backend unreachable. Start it on :8000")); api<Record<string, string>>("/health").then(setHealth).catch(() => {}); }, [loadState]);
   useEffect(() => { if (link === "live") loadState().catch(() => {}); }, [link, loadState]);
+  /* eslint-enable react-hooks/set-state-in-effect */
   useEffect(() => { feedEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [feed]);
   // equalizer settles back to idle
   useEffect(() => { const t = setInterval(() => setBars((b) => b.map((v) => Math.max(0.05, v * 0.82))), 120); return () => clearInterval(t); }, []);
@@ -127,7 +139,7 @@ export default function Dashboard() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el && /input|textarea/i.test(el.tagName)) return;
-      if (e.shiftKey && e.key.toLowerCase() === "d") { e.preventDefault(); failSafe ? closeFailSafe() : setFailSafe(true); return; }
+      if (e.shiftKey && e.key.toLowerCase() === "d") { e.preventDefault(); if (failSafe) closeFailSafe(); else setFailSafe(true); return; }
       if (!failSafe) return;
       if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); stepFailSafe(); }
       if (e.key === "1") { setScript("A"); setStep(0); botWs.current?.close(); botWs.current = null; }
@@ -147,14 +159,6 @@ export default function Dashboard() {
   const queue = invoices.filter((i) => i.status === "OVERDUE");
   const lastTrace = [...feed].reverse().find((f): f is Extract<FeedItem, { kind: "trace" }> => f.kind === "trace")?.trace;
   const busy = !!call && (call.status === "RINGING" || call.status === "ACTIVE");
-
-  const Kpi = ({ label, value, tone, sub }: { label: string; value: string; tone?: string; sub?: string }) => (
-    <div className="rounded-2xl border border-white/10 bg-surface/80 p-4">
-      <div className="text-[10px] uppercase tracking-widest text-slate-400">{label}</div>
-      <div className={`num mt-1 text-2xl font-bold ${tone ?? ""}`}>{value}</div>
-      {sub && <div className="mt-1 text-[11px] text-slate-500">{sub}</div>}
-    </div>
-  );
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">

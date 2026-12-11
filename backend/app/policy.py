@@ -11,7 +11,10 @@ from typing import List
 from .models import Invoice, MerchantPolicy, NegotiationProposal, PolicyAudit
 
 # Always-on triggers from the PRD; merchant keywords are merged on top.
-DISPUTE_TRIGGERS = ["refund", "damaged", "wrong item", "cancel", "scam"]
+DISPUTE_TRIGGERS = [
+    "refund", "damaged", "wrong item", "cancel", "scam",
+    "delivery delayed", "delayed delivery", "never received", "fraud",
+]
 
 _MONEY_IN_TEXT = re.compile(r"[\d₦]|naira|\bk\b", re.IGNORECASE)
 _HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle"}

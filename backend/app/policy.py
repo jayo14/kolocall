@@ -8,6 +8,7 @@ over-long extension, or wave away a dispute.
 import re
 from typing import List
 
+from .demo_brain import extract_amounts
 from .models import Invoice, MerchantPolicy, NegotiationProposal, PolicyAudit
 
 # Always-on triggers from the PRD; merchant keywords are merged on top.
@@ -23,6 +24,24 @@ _HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle"}
 def _has_dispute_trigger(text: str, keywords: List[str]) -> bool:
     lowered = text.lower()
     return any(kw.lower() in lowered for kw in {*DISPUTE_TRIGGERS, *keywords})
+
+
+_FULL_PAYMENT = re.compile(r"\b(in full|full (amount|payment)|everything|all of it|the whole|entire)\b", re.I)
+
+
+def ground_offer(transcript: str, offered: float | None, invoice_amount: float) -> tuple[float | None, str | None]:
+    """The LLM only *extracts*; a number it reports must be one the customer actually said.
+
+    Returns (offered_or_None, note). An ungrounded amount (hallucinated or injected
+    through the transcript) is dropped, so it can never become a commitment.
+    """
+    if offered is None:
+        return None, None
+    if any(abs(a - offered) < 1.0 for a in extract_amounts(transcript)):
+        return offered, None
+    if abs(offered - invoice_amount) < 1.0 and _FULL_PAYMENT.search(transcript):
+        return offered, None
+    return None, f"amount ₦{offered:,.0f} reported by the model was not found in the customer's words; ignored"
 
 
 def _address(invoice: Invoice) -> str:
@@ -56,6 +75,10 @@ def validate_proposal(
         reasons.append("dispute keyword detected in customer utterance")
 
     amount = invoice.amount_ngn
+    grounded, note = ground_offer(transcript_customer, proposal.offered_amount_ngn, amount)
+    if note:
+        reasons.append(note)
+        proposal = proposal.model_copy(update={"offered_amount_ngn": None})
     min_required = amount * policy.min_deposit_pct / 100.0
     offered = proposal.offered_amount_ngn
     if offered is not None and offered <= 0:

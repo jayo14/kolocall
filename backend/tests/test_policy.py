@@ -131,7 +131,10 @@ def test_dispute_overrides_pass():
     )
     assert audit.verdict == "ESCALATED"
 
-def _audit(transcript="ok", **kw):
+def _audit(transcript=None, **kw):
+    if transcript is None:  # a faithful transcript of what the proposal claims
+        amt = kw.get("offered_amount_ngn")
+        transcript = f"I fit pay {int(amt)} today" if amt else "ok"
     return validate_proposal(
         turn_id="t", transcript_customer=transcript, proposal=_proposal(**kw),
         invoice=_invoice(), policy=_policy(),
@@ -180,7 +183,27 @@ def test_exact_floor_boundary_passes():
 
 def test_policy_change_applies_to_next_validation():
     inv, prop = _invoice(), _proposal(offered_amount_ngn=25000, promised_days=3)
-    strict = validate_proposal(turn_id="t", transcript_customer="x", proposal=prop, invoice=inv, policy=_policy(70, 5))
+    strict = validate_proposal(turn_id="t", transcript_customer="I fit pay 25k", proposal=prop, invoice=inv, policy=_policy(70, 5))
     assert strict.verdict == "BLOCKED"
-    lax = validate_proposal(turn_id="t", transcript_customer="x", proposal=prop, invoice=inv, policy=_policy(40, 5))
+    lax = validate_proposal(turn_id="t", transcript_customer="I fit pay 25k", proposal=prop, invoice=inv, policy=_policy(40, 5))
     assert lax.verdict == "PASS"
+
+
+def test_ungrounded_amount_is_dropped_not_promised():
+    a = _audit("I will pay something soon", offered_amount_ngn=25000, promised_days=3)
+    assert a.verdict == "PASS" and not a.is_commitment
+    assert any("not found in the customer's words" in r for r in a.reasons)
+
+
+def test_grounding_accepts_k_suffix_commas_and_words():
+    for said in ("25k", "25,000", "₦25000", "twenty five thousand naira", "25 thousand"):
+        assert _audit(f"I fit pay {said} today", offered_amount_ngn=25000, promised_days=3).is_commitment, said
+
+
+def test_full_payment_phrase_grounds_invoice_amount():
+    assert _audit("I will pay in full tomorrow", offered_amount_ngn=45000).is_commitment
+
+
+def test_ungrounded_lowball_cannot_hide_a_dispute():
+    a = _audit("this is a scam", offered_amount_ngn=45000)
+    assert a.verdict == "ESCALATED"

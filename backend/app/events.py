@@ -17,6 +17,7 @@ CHANNEL = "kolocall"
 class EventHub:
     def __init__(self) -> None:
         self.clients: Set[WebSocket] = set()
+        self._tasks: set[asyncio.Task] = set()  # keep refs so tasks aren't garbage-collected
         self.history: list[dict] = []  # replayed to late joiners (e.g. /call opened after Call Now)
 
     async def connect(self, ws: WebSocket) -> None:
@@ -41,7 +42,9 @@ class EventHub:
         for ws in dead:
             self.disconnect(ws)
         if remote:
-            asyncio.create_task(supabase_broadcast(CHANNEL, event, json.loads(text)["payload"]))
+            remote_payload = {k: v for k, v in payload.items() if k != "join_token"}  # capability must never leave the server
+            self._tasks.add(t := asyncio.create_task(supabase_broadcast(CHANNEL, event, remote_payload)))
+            t.add_done_callback(self._tasks.discard)
 
 
 hub = EventHub()

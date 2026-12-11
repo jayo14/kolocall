@@ -3,24 +3,31 @@
 import asyncio
 import json
 import time
-import uuid
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from .config import settings
 from .events import hub
 from .models import CallSession, Invoice, InvoiceStatus
 from .policy import validate_proposal
+from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, require_token, verify_join_token, warn_if_open
 from .store import store
 from .supabase import supabase_enabled
-from .voice import brain_negotiate, stt_transcribe, tts_synthesize
+from .voice import brain_negotiate, sniff_audio, stt_transcribe, tts_synthesize
 
-app = FastAPI(title="KoloCall Backend", version="1.0.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+warn_if_open()
+app = FastAPI(title="KoloCall Backend", version="1.0.0", dependencies=[Depends(require_token)])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+    allow_origin_regex=LAN_ORIGIN_REGEX,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 
 MAX_BLOCKED_TURNS = 3  # after this many rejected offers the agent hands over to the merchant
 PAYMENT_LINK = "https://paystack.com/pay/kolocall-demo"  # simulated: no live Paystack in MVP scope
@@ -114,10 +121,19 @@ def _ring_payload(c: CallSession) -> dict:
         "call_id": c.id, "invoice_id": inv.id, "customer_name": inv.customer_name,
         "amount_ngn": inv.amount_ngn, "item_description": inv.item_description,
         "business_name": store.policy.business_name, "status": "RINGING",
+        "join_token": join_token(c.id),  # never mirrored to Supabase (see EventHub)
     }
 
 
 # --------------------------------------------------------------------------- call lifecycle
+class ClientFrame(BaseModel):
+    """Every text frame the phone may send; anything else is rejected by validation."""
+    type: Literal["text", "level", "end"]
+    text: str = Field(default="", max_length=600)
+    v: float = Field(default=0.0, ge=0.0, le=1.0)
+    who: Literal["customer", "agent"] = "customer"
+
+
 class StartCallRequest(BaseModel):
     invoice_id: str
 
@@ -129,10 +145,10 @@ async def start_call(req: StartCallRequest):
         raise HTTPException(404, "Invoice not found")
     if inv.status != InvoiceStatus.OVERDUE:
         raise HTTPException(409, f"Invoice is {inv.status.value}; reset it to call again")
-    if any(c.status in ("RINGING", "ACTIVE") for c in store.calls.values()):
+    if store.live_call():
         raise HTTPException(409, "Another call is already in progress")
 
-    call = CallSession(id=f"call_{uuid.uuid4().hex[:8]}", invoice_id=inv.id,
+    call = CallSession(id=new_call_id(), invoice_id=inv.id,
                        customer_name=inv.customer_name, status="RINGING")
     store.calls[call.id] = call
     store.history[call.id] = []
@@ -140,7 +156,7 @@ async def start_call(req: StartCallRequest):
     await hub.publish("call_ringing", _ring_payload(call))
     await _push_invoice(inv)
     asyncio.create_task(_ring_timeout(call.id))
-    return {"call_id": call.id, "invoice_id": inv.id, "customer_name": inv.customer_name, "status": "RINGING"}
+    return {"call_id": call.id, "invoice_id": inv.id, "customer_name": inv.customer_name, "status": "RINGING", "join_token": join_token(call.id)}
 
 
 async def _ring_timeout(call_id: str, seconds: int = 45) -> None:
@@ -198,6 +214,8 @@ async def mark_paid(invoice_id: str):
 async def reset_invoice(invoice_id: str):
     if invoice_id not in store.invoices:
         raise HTTPException(404, "Invoice not found")
+    if store.invoices[invoice_id].status in (InvoiceStatus.RINGING, InvoiceStatus.NEGOTIATING):
+        raise HTTPException(409, "Invoice is in a live call")
     inv = store.reset_invoice(invoice_id)
     await _push_invoice(inv)
     return _pub(inv)
@@ -205,6 +223,8 @@ async def reset_invoice(invoice_id: str):
 
 @app.post("/demo/reset")
 async def demo_reset():
+    if store.live_call():
+        raise HTTPException(409, "A call is in progress; end it before resetting")
     store.reset()
     await hub.publish("workspace_reset", {"invoices": [_pub(i) for i in store.invoices.values()], "kpis": store.kpis()})
     return {"ok": True}
@@ -233,9 +253,16 @@ async def call_websocket(ws: WebSocket, call_id: str):
     await ws.accept()
     session = store.calls.get(call_id)
     inv = store.invoices.get(session.invoice_id) if session else None
+    if not verify_join_token(call_id, ws.query_params.get("jt")):
+        await ws.close(code=4003, reason="Invalid join token")
+        return
     if not session or not inv or session.status not in ("RINGING", "ACTIVE"):
         await ws.close(code=4004, reason="Unknown or finished call")
         return
+    if call_id in store.sockets:  # exactly one live audio socket per call
+        await ws.close(code=4009, reason="Call already connected")
+        return
+    store.sockets.add(call_id)
 
     session.status = "ACTIVE"
     inv.status = InvoiceStatus.NEGOTIATING
@@ -258,26 +285,31 @@ async def call_websocket(ws: WebSocket, call_id: str):
             if closed:
                 continue  # deal already settled/escalated; ignore stray audio
 
-            if msg.get("bytes"):
+            if msg.get("bytes") is not None:
+                audio = msg["bytes"]
+                if len(audio) > settings.max_audio_bytes or len(audio) < 200:
+                    await ws.send_text(json.dumps({"type": "ignored"}))
+                    continue
                 t0 = time.perf_counter()
                 await ws.send_text(json.dumps({"type": "thinking"}))
                 await hub.publish("agent_state", {"call_id": call_id, "state": "transcribing"}, remote=False, keep=False)
-                text = await stt_transcribe(msg["bytes"])
+                filename, mime = sniff_audio(audio)
+                text = await stt_transcribe(audio, filename=filename, mime=mime)
                 if text is None:
                     await ws.send_text(json.dumps({"type": "stt_unavailable"}))
                     continue
-            elif msg.get("text"):
-                data = json.loads(msg["text"])
-                kind = data.get("type")
-                if kind == "level":
-                    await hub.publish("audio_level", {"call_id": call_id, "v": data.get("v", 0), "who": data.get("who", "customer")},
+            elif msg.get("text") is not None:
+                try:
+                    frame = ClientFrame.model_validate_json(msg["text"][:2000])
+                except ValidationError:
+                    continue  # malformed frame: drop it, never crash the call
+                if frame.type == "level":
+                    await hub.publish("audio_level", {"call_id": call_id, "v": frame.v, "who": frame.who},
                                       remote=False, keep=False)
                     continue
-                if kind == "end":
+                if frame.type == "end":
                     break
-                if kind != "text":
-                    continue
-                text, t0 = (data.get("text") or "").strip(), time.perf_counter()
+                text, t0 = frame.text.strip(), time.perf_counter()
             else:
                 continue
 
@@ -286,6 +318,10 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 continue
 
             turn += 1
+            if turn > settings.max_turns_per_call:
+                await ws.close(code=4008, reason="Turn limit reached")
+                break
+            text = text[:600]
             await hub.publish("transcript", {"call_id": call_id, "turn": turn, "speaker": "customer", "text": text})
             await ws.send_text(json.dumps({"type": "customer", "text": text}))
 
@@ -338,6 +374,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
     except WebSocketDisconnect:
         pass
     finally:
+        store.sockets.discard(call_id)
         if session.status not in ("PROMISED", "ESCALATED"):
             await _finish(session, "COMPLETED")
         elif session.status in ("PROMISED", "ESCALATED"):

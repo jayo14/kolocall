@@ -25,7 +25,8 @@ _AMOUNT = re.compile(
 _WORD_AMOUNT = re.compile(r"\b(" + "|".join(sorted(_WORD_NUMS, key=len, reverse=True)) + r")\s*(k|thousand)\b", re.I)
 
 
-def extract_amount(text: str) -> Optional[float]:
+def extract_amounts(text: str) -> list[float]:
+    """Every naira amount (>= 1,000) the customer actually said, in order."""
     t = text.lower()
     candidates: list[float] = []
     for m in _AMOUNT.finditer(t):
@@ -40,7 +41,12 @@ def extract_amount(text: str) -> Optional[float]:
             candidates.append(value)
     for m in _WORD_AMOUNT.finditer(t):
         candidates.append(_WORD_NUMS[m.group(1).lower()] * 1000.0)
-    return candidates[0] if candidates else None
+    return candidates
+
+
+def extract_amount(text: str) -> Optional[float]:
+    found = extract_amounts(text)
+    return found[0] if found else None
 
 
 def extract_when(text: str, today: Optional[datetime] = None) -> tuple[Optional[str], Optional[int]]:

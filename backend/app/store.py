@@ -30,6 +30,10 @@ class Store:
         self.invoices = seed_invoices()
         self.calls: Dict[str, CallSession] = {}
         self.history: Dict[str, list] = {}
+        self.sockets: set[str] = set()  # call ids with a live audio socket
+
+    def live_call(self) -> bool:
+        return any(c.status in ("RINGING", "ACTIVE") for c in self.calls.values())
 
     def reset(self) -> None:
         self.invoices = seed_invoices()

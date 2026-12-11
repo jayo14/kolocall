@@ -33,6 +33,19 @@ def get_groq() -> Groq:
 # ---------------------------------------------------------------------------
 # STT — Groq whisper-large-v3-turbo (FR-2.1)
 # ---------------------------------------------------------------------------
+def sniff_audio(data: bytes) -> Tuple[str, str]:
+    """Pick filename/MIME from magic bytes: Chrome sends WebM, iOS Safari sends MP4, Firefox Ogg."""
+    if data[:4] == b"\x1a\x45\xdf\xa3":
+        return "utterance.webm", "audio/webm"
+    if data[4:8] == b"ftyp":
+        return "utterance.m4a", "audio/mp4"
+    if data[:4] == b"OggS":
+        return "utterance.ogg", "audio/ogg"
+    if data[:4] == b"RIFF":
+        return "utterance.wav", "audio/wav"
+    return "utterance.webm", "audio/webm"
+
+
 async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime: str = "audio/webm") -> Optional[str]:
     """Transcribe audio via Groq Whisper, tuned for Nigerian English + Pidgin.
     Returns None when STT is unavailable (no key / API error)."""

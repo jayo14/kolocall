@@ -40,7 +40,12 @@ uv sync && uv run python main.py      # http://localhost:8000
 cd frontend && pnpm install && pnpm dev   # http://localhost:3000
 ```
 
-* **Two-device demo:** open `http://<laptop-ip>:3000/dashboard` on the laptop and `http://<laptop-ip>:3000/call` on a phone (mic needs HTTPS or localhost on phones, so use a tunnel or `chrome://flags` “insecure origins”). Tap **Go online**, then press **Call Now**.
+* **Two-device demo:** phones only allow the microphone over HTTPS. Both pages talk to the backend through the Next.js `/backend` proxy (REST and WebSockets), so a single tunnel is enough, and the backend stays on `127.0.0.1`:
+  ```bash
+  cloudflared tunnel --url http://localhost:3000   # or: ngrok http 3000
+  ```
+  Open `https://<tunnel>/dashboard` on the laptop and `https://<tunnel>/call` on the phone. Tap **Go online**, then press **Call Now**.
+* **Security (set before sharing any URL):** put the same random value in `backend/.env` as `API_TOKEN` and in `frontend/.env.local` as `NEXT_PUBLIC_API_TOKEN`. With it set, every REST route and socket needs the token. Each call also gets a 128-bit id and an HMAC join token, so only the phone that received the ring can open the audio socket. The join token is never mirrored to Supabase. With no token set the API is open (dev mode) and logs a warning.
 * **Zero keys needed:** without API keys KoloCall runs with an offline Pidgin/English heuristic brain and browser speech. The phone screen has a *Type* box and quick-reply chips, so the whole flow works on a plane.
 * **Fail-safe (`Shift + D` on `/dashboard`):** the dashboard itself plays the customer through the real pipeline. `→`/`Space` sends the next scripted line, and `1`/`2` switch between Flow A and Flow B. Use it if the mic or internet misbehaves while filming.
 * **Reset between takes:** the **Reset demo** button in the header.

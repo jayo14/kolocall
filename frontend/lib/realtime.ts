@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { backendUrl } from "./api";
+import { wsUrl } from "./api";
 import { getSupabase, KOLOCALL_CHANNEL } from "./supabase";
 
 export type RealtimeHandler = (event: string, payload: any) => void;
@@ -53,7 +53,7 @@ function openSocket(onEvent: RealtimeHandler, onLink: (s: LinkState) => void, is
   const connect = () => {
     if (isStopped()) return;
     onLink("connecting");
-    ws = new WebSocket(`${backendUrl().replace(/^http/, "ws")}/ws/events`);
+    ws = new WebSocket(wsUrl("/ws/events"));
     ws.onopen = () => onLink("live");
     ws.onmessage = (e) => {
       try { const m = JSON.parse(e.data); onEvent(m.event, m.payload); } catch {}

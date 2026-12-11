@@ -61,17 +61,35 @@ export interface Settlement {
   message: string;
 }
 
-/** Resolve the backend at call time so a phone on the LAN reaches the laptop's backend automatically. */
+const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN || "";
+
+/**
+ * Backend base URL. Defaults to the same-origin `/backend` proxy (see next.config.ts), so a phone
+ * on HTTPS (needed for the microphone) never makes mixed-content or cross-origin calls and the
+ * backend can stay bound to localhost. Set NEXT_PUBLIC_BACKEND_URL to talk to it directly.
+ */
 export function backendUrl(): string {
   if (process.env.NEXT_PUBLIC_BACKEND_URL) return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/$/, "");
-  if (typeof window !== "undefined") return `${window.location.protocol}//${window.location.hostname}:8000`;
-  return "http://localhost:8000";
+  if (typeof window !== "undefined") return `${window.location.origin}/backend`;
+  return "http://127.0.0.1:8000";
+}
+
+/** WebSocket URL for a backend path; browsers can't set headers on sockets, so the token rides in the query. */
+export function wsUrl(path: string, params: Record<string, string> = {}): string {
+  const q = new URLSearchParams(params);
+  if (API_TOKEN) q.set("token", API_TOKEN);
+  const qs = q.toString();
+  return `${backendUrl().replace(/^http/, "ws")}${path}${qs ? `?${qs}` : ""}`;
 }
 
 export async function api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${backendUrl()}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {}),
+      ...(init?.headers || {}),
+    },
   });
   if (!res.ok) {
     let detail = res.statusText;

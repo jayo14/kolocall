@@ -4,6 +4,10 @@
 **Method:** full manual read of every source file, plus the tests, lint, type-check and build, plus the browser end-to-end runs from the build session. Nothing in this audit has been fixed yet. This is a read-only review.
 **Severity:** 🔴 Critical (fix before any public or shared use) · 🟠 High · 🟡 Medium · 🔵 Low / hygiene.
 
+## Remediation status
+
+**"Do now" set: done.** S-1 (shared API token on all REST and WebSocket routes, CORS restricted, `/health` public), S-2 and L-5 (128-bit call ids, HMAC join token, one socket per call), S-6 (validated, size-capped WebSocket frames), S-8 (binds to `127.0.0.1`), L-1 (grounding check: an amount the LLM reports must appear in the customer's words), L-3 (no reset during a live call), L-6 (audio format sniffed from magic bytes), E-2 (broadcast tasks retained), S-10 (security headers), and the HTTPS/`wss` path (same-origin `/backend` proxy). S-3/S-4 are mitigated: `/ws/events` needs the token and the join token is stripped from Supabase payloads. The Supabase channel itself still needs `private: true` with RLS (Phase 1 remainder). Everything else is open.
+
 ## 0. Executive summary
 
 The core design is sound. The deterministic policy validator is pure, tested, and sits between the LLM and every spoken commitment. The main risks are **not** in that core. They sit around it:

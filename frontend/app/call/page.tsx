@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, Mic, MicOff, Phone, PhoneOff, Send, Wifi, WifiOff } from "lucide-react";
-import { api, backendUrl, inr } from "@/lib/api";
+import { api, inr, wsUrl } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
 import { createVad, speakWithBrowser } from "@/lib/voice";
 
 type Stage = "STANDBY" | "IDLE" | "INCOMING" | "ACTIVE" | "ENDED";
-interface Ring { call_id: string; customer_name: string; amount_ngn: number; item_description: string; business_name: string }
+interface Ring { join_token: string; call_id: string; customer_name: string; amount_ngn: number; item_description: string; business_name: string }
 interface Bubble { who: "agent" | "customer"; text: string; tag?: string }
 
 const QUICK = [
@@ -204,7 +204,7 @@ export default function CallPage() {
       setShowType(true);
     }
 
-    const ws = new WebSocket(`${backendUrl().replace(/^http/, "ws")}/ws/call/${r.call_id}`);
+    const ws = new WebSocket(wsUrl(`/ws/call/${r.call_id}`, { jt: r.join_token }));
     wsRef.current = ws;
     ws.onclose = () => { if (wsRef.current === ws && stageRef.current === "ACTIVE") finish(null); };
     ws.onmessage = (ev) => {

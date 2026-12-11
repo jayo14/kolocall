@@ -7,7 +7,7 @@ import { VerdictPill } from "@/components/verdict-pill";
 import { WhatsAppSettlementCard } from "@/components/whatsapp-settlement-card";
 import { Button } from "@/components/ui/button";
 import { Slider, SliderRange, SliderThumb, SliderTrack } from "@/components/ui/slider";
-import { api, backendUrl, inr, type Invoice, type Policy, type PolicyTrace, type Settlement } from "@/lib/api";
+import { api, inr, wsUrl, type Invoice, type Policy, type PolicyTrace, type Settlement } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
 import { speakWithBrowser } from "@/lib/voice";
 
@@ -121,9 +121,9 @@ export default function Dashboard() {
     let ws = botWs.current;
     if (!ws || ws.readyState > 1) {
       await api("/invoices/inv_001/reset", { method: "POST" }).catch(() => {});
-      const c = await api<{ call_id: string }>("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: "inv_001" }) }).catch((e) => { notify(e.message); return null; });
+      const c = await api<{ call_id: string; join_token: string }>("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: "inv_001" }) }).catch((e) => { notify(e.message); return null; });
       if (!c) return;
-      ws = new WebSocket(`${backendUrl().replace(/^http/, "ws")}/ws/call/${c.call_id}`);
+      ws = new WebSocket(wsUrl(`/ws/call/${c.call_id}`, { jt: c.join_token }));
       botWs.current = ws;
       ws.onmessage = (e) => { if (typeof e.data === "string") { const m = JSON.parse(e.data); if (m.type === "agent") speakWithBrowser(m.text, () => {}); } };
       await new Promise<void>((res) => { ws!.onopen = () => res(); });

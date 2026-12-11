@@ -9,6 +9,7 @@ import re
 from datetime import datetime
 from typing import Optional
 
+from .disputes import find_dispute
 from .models import (
     Invoice, LanguageRegister, MerchantPolicy, NegotiationProposal, Sentiment,
 )
@@ -80,7 +81,7 @@ def heuristic_proposal(transcript: str, invoice: Invoice, policy: MerchantPolicy
     t = transcript.lower()
     amount = extract_amount(transcript)
     label, days = extract_when(transcript, today)
-    dispute = any(k.lower() in t for k in policy.dispute_keywords)
+    dispute = find_dispute(transcript, policy.dispute_keywords) is not None
     pidgin = any(p in f" {t} " for p in _PIDGIN)
     hesitant = any(h in t for h in _HESITANT)
 

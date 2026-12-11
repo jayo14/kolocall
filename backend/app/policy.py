@@ -9,21 +9,11 @@ import re
 from typing import List
 
 from .demo_brain import extract_amounts
+from .disputes import find_dispute
 from .models import Invoice, MerchantPolicy, NegotiationProposal, PolicyAudit
-
-# Always-on triggers from the PRD; merchant keywords are merged on top.
-DISPUTE_TRIGGERS = [
-    "refund", "damaged", "wrong item", "cancel", "scam",
-    "delivery delayed", "delayed delivery", "never received", "fraud",
-]
 
 _MONEY_IN_TEXT = re.compile(r"[\d₦]|naira|\bk\b", re.IGNORECASE)
 _HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle"}
-
-
-def _has_dispute_trigger(text: str, keywords: List[str]) -> bool:
-    lowered = text.lower()
-    return any(kw.lower() in lowered for kw in {*DISPUTE_TRIGGERS, *keywords})
 
 
 _FULL_PAYMENT = re.compile(r"\b(in full|full (amount|payment)|everything|all of it|the whole|entire)\b", re.I)
@@ -67,12 +57,12 @@ def validate_proposal(
         reasons.append(force_escalate)
 
     # Dispute escalation: forced regardless of the LLM's tone.
-    dispute = proposal.dispute_detected or _has_dispute_trigger(
-        transcript_customer, policy.dispute_keywords
-    )
-    if dispute:
+    hit = find_dispute(transcript_customer, policy.dispute_keywords)
+    dispute = proposal.dispute_detected or hit is not None
+    if dispute and verdict != "ESCALATED":
         verdict = "ESCALATED"
-        reasons.append("dispute keyword detected in customer utterance")
+        reasons.append(f"dispute keyword “{hit}” detected in customer utterance" if hit
+                       else "model flagged a dispute (escalating conservatively)")
 
     amount = invoice.amount_ngn
     grounded, note = ground_offer(transcript_customer, proposal.offered_amount_ngn, amount)

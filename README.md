@@ -17,7 +17,7 @@ Freelancers and campus vendors lose cash to *"I go send am tomorrow"*. Chasing o
 ## Architecture
 
 ```
-/dashboard (desktop)  <== Supabase Realtime Broadcast / WS /ws/events ==>  /call (phone)
+/dashboard (desktop)  <== authenticated WS /ws/events (+ redacted Supabase mirror) ==>  /call (phone)
         │ REST                                                          │ WS /ws/call/{id}
         ▼                                                               ▼
               FastAPI: Whisper STT → gpt-oss-120b → POLICY VALIDATOR → ElevenLabs TTS
@@ -25,9 +25,9 @@ Freelancers and campus vendors lose cash to *"I go send am tomorrow"*. Chasing o
 
 1. **STT**: Groq `whisper-large-v3-turbo`, prompted with Nigerian/Pidgin vocabulary.
 2. **Brain**: Groq `openai/gpt-oss-120b` with a `gpt-oss-20b` fallback, using strict JSON extraction (`intent`, `offered_amount_ngn`, `promised_days`, `dispute_detected`, `sentiment`, register).
-3. **Guardrail** (`backend/app/policy.py`): pure Python. It enforces the deposit floor, extension cap and dispute escalation (`refund`, `damaged`, `wrong item`, `cancel`, `scam`, `delivery delayed`…). If the LLM proposes numbers while no deal is on the table, its reply is discarded. All confirmations are spoken from the validator's template, so the model **cannot hallucinate a concession**.
+3. **Guardrail** (`backend/app/policy.py`): pure Python. It enforces the deposit floor, extension cap and dispute escalation (`refund`, `damaged`, `wrong item`, `cancel`, `scam`, `delivery delayed`…, matched on word boundaries with spelling-variant and negation handling). Money is compared exactly in kobo. A number the LLM reports must literally appear in what the customer said, or it is ignored. Everything the agent says after a customer turn comes from the validator's templates, never from model free text, and rules are frozen when a call starts, so the model **cannot hallucinate or be talked into a concession**. The agent also opens by saying it is automated and that the call is transcribed.
 4. **TTS**: ElevenLabs `eleven_v4_turbo` → `eleven_flash_v2_5`, then browser `speechSynthesis` as the final fallback.
-5. **Realtime**: every event (ring, transcript, policy trace, invoice update) goes out over Supabase Realtime Broadcast (REST) when configured, and always over the backend `/ws/events` socket.
+5. **Realtime**: every event (ring, transcript, policy trace, invoice update) reaches the dashboard and phone over the authenticated backend `/ws/events` socket. When Supabase is configured, the backend also mirrors a **PII-free projection** (ids, statuses, amounts: no names, phones, transcripts or join tokens; see `backend/app/redact.py`) to Supabase Realtime Broadcast for external consumers.
 
 ## Run it (≈2 minutes)
 
@@ -74,4 +74,4 @@ No live PSTN (the `/call` page *is* the `CallTransport`), no KYC, no real Paysta
 
 ## Attribution
 
-Next.js, React, Tailwind CSS, shadcn/ui patterns + Radix UI Slider, Lucide, `@supabase/supabase-js`, FastAPI, Pydantic, Uvicorn, httpx, `groq` SDK, `supabase` Python SDK. APIs: Groq (Whisper large-v3-turbo, gpt-oss-120b/20b), ElevenLabs, Supabase Realtime. Fonts: Inter and JetBrains Mono. All application code was written during the Zura Hack build window.
+Next.js, React, Tailwind CSS, shadcn/ui patterns + Radix UI Slider, Lucide, FastAPI, Pydantic, Uvicorn, httpx, `groq` SDK, `supabase` Python SDK. APIs: Groq (Whisper large-v3-turbo, gpt-oss-120b/20b), ElevenLabs, Supabase Realtime. Fonts: Inter and JetBrains Mono. All application code was written during the Zura Hack build window.

@@ -3,21 +3,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { wsUrl } from "./api";
-import { getSupabase, KOLOCALL_CHANNEL } from "./supabase";
 
 export type RealtimeHandler = (event: string, payload: any) => void;
 export type LinkState = "connecting" | "live" | "offline";
 
-const EVENTS = [
-  "call_ringing", "call_active", "call_declined", "call_ended", "call_promised", "call_escalated",
-  "transcript", "policy_trace", "policy_update", "invoice_update", "payment_received",
-  "workspace_reset", "audio_level", "agent_state",
-];
-
 /**
- * Subscribes to KoloCall events. Uses Supabase Realtime Broadcast when
- * NEXT_PUBLIC_SUPABASE_* is configured (PRD §6), otherwise the backend's
- * /ws/events socket, which carries the identical event stream.
+ * Subscribes to KoloCall events over the authenticated backend socket (/ws/events), with
+ * automatic reconnect. Supabase Realtime is mirrored server-side with a PII-free projection
+ * (see backend/app/redact.py); the UI deliberately does not depend on it, so a missing or
+ * misconfigured Supabase project can never leave the screens silently dead.
  */
 export function useRealtime(handler: RealtimeHandler): LinkState {
   const [link, setLink] = useState<LinkState>("connecting");
@@ -26,19 +20,6 @@ export function useRealtime(handler: RealtimeHandler): LinkState {
 
   useEffect(() => {
     let stopped = false;
-    const supabase = getSupabase();
-
-    if (supabase) {
-      const channel = supabase.channel(KOLOCALL_CHANNEL);
-      for (const ev of EVENTS) {
-        channel.on("broadcast", { event: ev }, (m: any) => ref.current(ev, m.payload));
-      }
-      // Level meters are high-frequency and not mirrored to Supabase; take them from the socket too.
-      channel.subscribe((status: string) => setLink(status === "SUBSCRIBED" ? "live" : "connecting"));
-      const sock = openSocket((ev, p) => { if (ev === "audio_level" || ev === "agent_state") ref.current(ev, p); }, () => {}, () => stopped);
-      return () => { stopped = true; supabase.removeChannel(channel); sock.close(); };
-    }
-
     const sock = openSocket((ev, p) => ref.current(ev, p), setLink, () => stopped);
     return () => { stopped = true; sock.close(); };
   }, []);

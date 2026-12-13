@@ -1,31 +1,109 @@
 import Link from "next/link";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowRight, MessageCircle, Mic, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Logo } from "@/components/logo";
+
+const STEPS = [
+  { icon: SlidersHorizontal, title: "Set your rules", body: "Pick a minimum deposit and a maximum extension. They are frozen when each call starts.", tone: "bg-orange-100 text-orange-700" },
+  { icon: Mic, title: "It makes the call", body: "Speech is transcribed and answered in a warm Nigerian voice. It says up front that it is automated.", tone: "bg-violet-100 text-violet-700" },
+  { icon: MessageCircle, title: "You get the promise", body: "The ledger updates live and a WhatsApp settlement card is ready to send.", tone: "bg-lime-100 text-lime-800" },
+];
+
+const VERDICTS = [
+  { said: "“I fit drop 25,000 today, balance on Friday”", pill: "POLICY PASS · 55.6%", style: "bg-lime-100 text-lime-800" },
+  { said: "“I go only pay 10k, delivery delayed”", pill: "ESCALATED · 22.2%", style: "bg-rose-100 text-rose-800" },
+  { said: "“10k abeg”, three times", pill: "BLOCKED × 3", style: "bg-orange-100 text-orange-800" },
+];
 
 export default function Home() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background text-foreground p-4">
-      <Card className="max-w-md p-8 text-center">
-        <CardHeader className="flex flex-col items-center justify-center space-y-4">
-          <div className="w-16 h-16 rounded-full bg-emerald-500/20 flex items-center justify-center mb-2">
-            <span className="text-4xl">📞</span>
-          </div>
-          <CardTitle className="text-3xl font-bold tracking-tight">Kolo<span className="text-emerald-400">Call</span></CardTitle>
-          <CardDescription className="text-muted-foreground mb-4">
-            Autonomous bilingual voice collections agent for Nigerian freelancers and small businesses.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Link
-            href="/dashboard"
-            className="block bg-emerald-500 hover:bg-emerald-600 text-black font-semibold py-3 px-6 rounded-xl transition-colors"
-          >
-            Open Merchant Command Center
-          </Link>
-          <p className="text-xs text-muted-foreground">
-            Pre-seeded workspace: Okapi Creative Studio • ₦45,000 Chinedu invoice ready
+    <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
+      <nav className="flex items-center justify-between py-6">
+        <Logo />
+        <Link href="/dashboard" className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white transition hover:-translate-y-0.5">Open command center</Link>
+      </nav>
+
+      <section className="relative grid items-center gap-12 py-14 lg:grid-cols-[1.1fr_.9fr] lg:py-24">
+        <div>
+          <span className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-medium text-orange-800">
+            <span className="h-2 w-2 rounded-full bg-orange-500" /> Voice collections agent for Nigeria
+          </span>
+          <h1 className="font-display mt-7 text-5xl font-semibold leading-[1.02] sm:text-7xl">
+            The call that gets you <em className="text-orange-600">paid</em>, politely.
+          </h1>
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-700">
+            KoloCall rings overdue customers, talks in natural English or Pidgin, and secures a payment promise. It stays inside the rules you set, and no one can talk it into a bad deal.
           </p>
-        </CardContent>
-      </Card>
+          <div className="mt-9 flex flex-wrap gap-3">
+            <Link href="/dashboard" className="inline-flex items-center gap-2 rounded-full bg-orange-500 px-7 py-4 font-semibold text-ink shadow-lg shadow-orange-500/30 transition hover:-translate-y-0.5 hover:bg-orange-400">See it make a call <ArrowRight className="h-4 w-4" /></Link>
+            <Link href="/call" className="rounded-full border border-line bg-white px-7 py-4 font-medium transition hover:-translate-y-0.5">Open the customer phone</Link>
+          </div>
+        </div>
+
+        <div className="relative mx-auto w-full max-w-sm">
+          <div className="pointer-events-none absolute -inset-10 -z-10 rounded-full bg-gradient-to-br from-orange-300/50 via-violet-300/30 to-transparent blur-3xl" />
+          <div className="rounded-[2.5rem] bg-ink p-3.5 shadow-2xl shadow-violet-950/30">
+            <div className="space-y-3 rounded-[2rem] bg-background p-5">
+              <div className="text-center">
+                <div className="ring-pulse mx-auto mb-2 grid h-14 w-14 place-items-center rounded-full bg-orange-500"><Mic className="h-6 w-6 text-ink" /></div>
+                <div className="font-semibold">Live call</div>
+                <div className="num text-xs text-slate-600">negotiating</div>
+              </div>
+              <p className="max-w-[88%] rounded-2xl rounded-bl-sm border border-line bg-white px-3.5 py-2.5 text-[13px] leading-snug">Good afternoon. This is an automated call. It is transcribed.</p>
+              <p className="ml-auto max-w-[88%] rounded-2xl rounded-br-sm bg-violet-100 px-3.5 py-2.5 text-[13px] leading-snug text-violet-950">Omo, money never complete o. I fit drop 25,000 today, balance on Friday.</p>
+              <div className="rounded-2xl border border-lime-600/40 bg-lime-50 p-3">
+                <div className="num text-[11px] font-bold text-lime-800">POLICY PASS · 55.6%</div>
+                <div className="mt-1 text-[13px]">Deposit is above the floor. Extension is within the cap.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-[2rem] bg-ink px-8 py-10 text-white sm:px-12">
+        <p className="font-display max-w-2xl text-3xl leading-snug">“I go send am tomorrow” is not a payment plan.</p>
+        <p className="mt-3 max-w-lg text-sm text-violet-200">Built for freelancers and campus vendors who lose cash to polite delay and hate chasing on WhatsApp.</p>
+      </section>
+
+      <section className="py-24">
+        <div className="num text-xs font-semibold tracking-[.14em] text-orange-700">HOW IT WORKS</div>
+        <h2 className="font-display mt-3 max-w-2xl text-4xl font-semibold leading-tight sm:text-5xl">Three steps from overdue to promised.</h2>
+        <div className="mt-10 grid gap-5 md:grid-cols-3">
+          {STEPS.map(({ icon: Icon, title, body, tone }, i) => (
+            <div key={title} className="rounded-[2rem] border border-line bg-white p-8 shadow-sm shadow-orange-900/5">
+              <span className={`grid h-14 w-14 place-items-center rounded-2xl ${tone}`}><Icon className="h-6 w-6" /></span>
+              <div className="num mt-6 text-xs text-slate-600">0{i + 1}</div>
+              <h3 className="font-display mt-1 text-2xl font-semibold">{title}</h3>
+              <p className="mt-2 leading-relaxed text-slate-700">{body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid items-center gap-12 pb-24 lg:grid-cols-2">
+        <div>
+          <div className="num text-xs font-semibold tracking-[.14em] text-violet-700">GUARDRAILS</div>
+          <h2 className="font-display mt-3 text-4xl font-semibold leading-tight sm:text-5xl">The code decides. Not the model.</h2>
+          <p className="mt-5 flex gap-3 text-lg leading-relaxed text-slate-700"><ShieldCheck className="mt-1 h-6 w-6 shrink-0 text-violet-600" />A deterministic validator enforces your deposit floor, extension cap and dispute escalation. Money is compared exactly in kobo, and every reply comes from a template.</p>
+        </div>
+        <div className="space-y-3">
+          {VERDICTS.map((v) => (
+            <div key={v.said} className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-line bg-white px-6 py-5">
+              <span className="text-[15px]">{v.said}</span>
+              <span className={`num rounded-full px-3.5 py-1.5 text-xs font-bold ${v.style}`}>{v.pill}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="mb-20 rounded-[2.5rem] bg-gradient-to-br from-orange-500 to-orange-700 px-8 py-16 text-center text-white sm:px-12">
+        <h2 className="font-display mx-auto max-w-2xl text-4xl font-semibold leading-tight sm:text-6xl">Stop chasing. Start getting paid.</h2>
+        <Link href="/dashboard" className="mt-8 inline-block rounded-full bg-background px-8 py-4 font-semibold text-ink transition hover:-translate-y-0.5">Open command center</Link>
+      </section>
+
+      <footer className="flex flex-wrap justify-between gap-4 border-t border-line py-8 text-sm text-slate-600">
+        <Logo markClassName="h-7 w-7" />
+        <span>Built for Zura Hack: Beta Edition · Track 01, AI and agents</span>
+      </footer>
     </div>
   );
 }

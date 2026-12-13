@@ -19,6 +19,8 @@ export interface Policy {
   max_extension_days: number;
 }
 
+export interface InvoiceInput { customer_name: string; customer_phone: string; item_description: string; amount_ngn: number; days_overdue: number }
+
 export interface Kpis {
   total_overdue_ngn: number;
   promised_ngn: number;
@@ -61,7 +63,16 @@ export interface Settlement {
   message: string;
 }
 
-const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN || "";
+const TOKEN_KEY = "kolocall.token";
+
+export interface Merchant { id: string; email: string; business_name: string; pair_code: string }
+
+/** Login session (signed token issued by the backend). Lives in this browser only. */
+export const session = {
+  get(): string { return typeof window === "undefined" ? "" : localStorage.getItem(TOKEN_KEY) ?? ""; },
+  set(token: string) { localStorage.setItem(TOKEN_KEY, token); },
+  clear() { localStorage.removeItem(TOKEN_KEY); },
+};
 
 /**
  * Backend base URL. Defaults to the same-origin `/backend` proxy (see next.config.ts), so a phone
@@ -74,10 +85,11 @@ export function backendUrl(): string {
   return "http://127.0.0.1:8000";
 }
 
-/** WebSocket URL for a backend path; browsers can't set headers on sockets, so the token rides in the query. */
+/** WebSocket URL for a backend path; browsers can't set headers on sockets, so the login token rides in the query. */
 export function wsUrl(path: string, params: Record<string, string> = {}): string {
   const q = new URLSearchParams(params);
-  if (API_TOKEN) q.set("token", API_TOKEN);
+  const t = session.get();
+  if (t && !q.has("pair")) q.set("token", t);
   const qs = q.toString();
   return `${backendUrl().replace(/^http/, "ws")}${path}${qs ? `?${qs}` : ""}`;
 }
@@ -87,13 +99,21 @@ export async function api<T = unknown>(path: string, init?: RequestInit): Promis
     ...init,
     headers: {
       "Content-Type": "application/json",
-      ...(API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {}),
+      ...(session.get() ? { Authorization: `Bearer ${session.get()}` } : {}),
       ...(init?.headers || {}),
     },
   });
+  if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup")) {
+    session.clear();
+    window.location.href = "/login"; // eslint-disable-line @next/next/no-location-assign-relative-destination
+  }
   if (!res.ok) {
     let detail = res.statusText;
-    try { detail = (await res.json()).detail ?? detail; } catch {}
+    try {
+      const d = (await res.json()).detail;
+      // FastAPI validation errors come as a list of {msg}; show the first one in plain words
+      detail = Array.isArray(d) ? String(d[0]?.msg ?? detail).replace(/^Value error, /, "") : d ?? detail;
+    } catch {}
     throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
   }
   return res.json() as Promise<T>;

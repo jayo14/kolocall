@@ -1,6 +1,10 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ArrowRight, MessageCircle, Mic, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { session } from "@/lib/api";
 
 const STEPS = [
   { icon: SlidersHorizontal, title: "Set your rules", body: "Pick a minimum deposit and a maximum extension. They are frozen when each call starts.", tone: "bg-lime-100 text-navy-700" },
@@ -15,11 +19,18 @@ const VERDICTS = [
 ];
 
 export default function Home() {
+  const [signedIn, setSignedIn] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setSignedIn(!!session.get()); }, []);
+  const start = signedIn ? "/dashboard" : "/signup";
   return (
     <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
       <nav className="flex items-center justify-between py-6">
         <Logo />
-        <Link href="/dashboard" className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white transition hover:-translate-y-0.5">Open command center</Link>
+        <div className="flex items-center gap-2">
+          {!signedIn && <Link href="/login" className="rounded-full px-4 py-2.5 text-sm font-medium transition hover:bg-white">Log in</Link>}
+          <Link href={start} className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white transition hover:-translate-y-0.5">{signedIn ? "Open dashboard" : "Get started"}</Link>
+        </div>
       </nav>
 
       <section className="relative grid items-center gap-12 py-14 lg:grid-cols-[1.1fr_.9fr] lg:py-24">
@@ -34,8 +45,8 @@ export default function Home() {
             KoloCall rings overdue customers, talks in natural English or Pidgin, and secures a payment promise. It stays inside the rules you set, and no one can talk it into a bad deal.
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
-            <Link href="/dashboard" className="inline-flex items-center gap-2 rounded-full bg-lime-400 px-7 py-4 font-semibold text-ink shadow-lg shadow-lime-500/30 transition hover:-translate-y-0.5 hover:bg-lime-300">See it make a call <ArrowRight className="h-4 w-4" /></Link>
-            <Link href="/call" className="rounded-full border border-line bg-white px-7 py-4 font-medium transition hover:-translate-y-0.5">Open the customer phone</Link>
+            <Link href={start} className="inline-flex items-center gap-2 rounded-full bg-lime-400 px-7 py-4 font-semibold text-ink shadow-lg shadow-lime-500/30 transition hover:-translate-y-0.5 hover:bg-lime-300">{signedIn ? "Open your dashboard" : "Create a free account"} <ArrowRight className="h-4 w-4" /></Link>
+            <Link href="#how" className="rounded-full border border-line bg-white px-7 py-4 font-medium transition hover:-translate-y-0.5">How it works</Link>
           </div>
         </div>
 
@@ -63,7 +74,7 @@ export default function Home() {
         <p className="mt-3 max-w-lg text-sm text-navy-200">Built for freelancers and campus vendors who lose cash to polite delay and hate chasing on WhatsApp.</p>
       </section>
 
-      <section className="py-24">
+      <section id="how" className="py-24">
         <div className="num text-xs font-semibold tracking-[.14em] text-navy-700">HOW IT WORKS</div>
         <h2 className="font-display mt-3 max-w-2xl text-4xl font-semibold leading-tight sm:text-5xl">Three steps from overdue to promised.</h2>
         <div className="mt-10 grid gap-5 md:grid-cols-3">
@@ -96,7 +107,7 @@ export default function Home() {
 
       <section className="mb-20 rounded-[2.5rem] bg-navy-900 px-8 py-16 text-center text-white sm:px-12">
         <h2 className="font-display mx-auto max-w-2xl text-4xl font-semibold leading-tight sm:text-6xl">Stop chasing. Start getting paid.</h2>
-        <Link href="/dashboard" className="mt-8 inline-block rounded-full bg-lime-400 px-8 py-4 font-semibold text-ink transition hover:-translate-y-0.5">Open command center</Link>
+        <Link href={start} className="mt-8 inline-block rounded-full bg-lime-400 px-8 py-4 font-semibold text-ink transition hover:-translate-y-0.5">{signedIn ? "Open dashboard" : "Create your account"}</Link>
       </section>
 
       <footer className="flex flex-wrap justify-between gap-4 border-t border-line py-8 text-sm text-slate-600">

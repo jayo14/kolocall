@@ -6,9 +6,6 @@ import secrets
 from hashlib import sha256
 from typing import Optional
 
-from fastapi import HTTPException
-from starlette.requests import HTTPConnection
-
 from .config import settings
 
 logger = logging.getLogger("kolocall")
@@ -31,28 +28,3 @@ def join_token(call_id: str) -> str:
 
 def verify_join_token(call_id: str, token: Optional[str]) -> bool:
     return bool(token) and hmac.compare_digest(join_token(call_id), token or "")
-
-
-def _token_ok(given: Optional[str]) -> bool:
-    if not settings.api_token:
-        return True  # open dev mode
-    return bool(given) and hmac.compare_digest(settings.api_token, given or "")
-
-
-def warn_if_open() -> None:
-    if not settings.api_token:
-        logger.warning("KOLOCALL_API_TOKEN/API_TOKEN not set: API is OPEN. Set API_TOKEN before sharing this server.")
-
-
-async def require_token(conn: HTTPConnection) -> None:
-    """App-wide dependency (REST + WebSocket). REST: `Authorization: Bearer`; browsers can't set
-    headers on WebSockets, so those pass `?token=`. `/health` stays public for probes."""
-    if conn.scope.get("path") == "/health":
-        return
-    if conn.scope["type"] == "websocket":
-        given = conn.query_params.get("token")
-    else:
-        auth = conn.headers.get("authorization", "")
-        given = auth[7:] if auth.lower().startswith("bearer ") else None
-    if not _token_ok(given):
-        raise HTTPException(status_code=401, detail="Missing or invalid API token")

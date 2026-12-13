@@ -20,7 +20,8 @@ class Settings(BaseSettings):
     reload: bool = False
 
     # Security
-    api_token: str = ""  # shared merchant token; empty = open dev mode (a warning is logged)
+    session_secret: str = ""  # signs login sessions; falls back to a hash of the Supabase key, else random per process
+    use_supabase_db: bool = True  # store accounts + invoices in Supabase when it is reachable
     call_secret: str = ""  # HMAC key for per-call join tokens; random per process if empty
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     max_audio_bytes: int = 2_000_000

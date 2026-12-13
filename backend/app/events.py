@@ -17,34 +17,34 @@ CHANNEL = "kolocall"
 
 class EventHub:
     def __init__(self) -> None:
-        self.clients: Set[WebSocket] = set()
+        self.clients: dict[str, Set[WebSocket]] = {}
         self._tasks: set[asyncio.Task] = set()  # keep refs so tasks aren't garbage-collected
-        self.history: list[dict] = []  # replayed to late joiners (e.g. /call opened after Call Now)
+        self.history: dict[str, list[dict]] = {}  # per merchant; replayed to late joiners
 
-    async def connect(self, ws: WebSocket) -> None:
+    async def connect(self, ws: WebSocket, mid: str) -> None:
         await ws.accept()
-        self.clients.add(ws)
+        self.clients.setdefault(mid, set()).add(ws)
 
-    def disconnect(self, ws: WebSocket) -> None:
-        self.clients.discard(ws)
+    def disconnect(self, ws: WebSocket, mid: str) -> None:
+        self.clients.get(mid, set()).discard(ws)
 
-    async def publish(self, event: str, payload: dict[str, Any], *, remote: bool = True, keep: bool = True) -> None:
+    async def publish(self, mid: str, event: str, payload: dict[str, Any], *, remote: bool = True, keep: bool = True) -> None:
         payload = {**payload, "ts": datetime.now(timezone.utc).isoformat()}
         message = {"event": event, "payload": payload}
         if keep:
-            self.history = (self.history + [message])[-300:]
+            self.history[mid] = (self.history.get(mid, []) + [message])[-300:]
         text = json.dumps(message, default=str)
         dead = []
-        for ws in list(self.clients):
+        for ws in list(self.clients.get(mid, ())):
             try:
                 await ws.send_text(text)
             except Exception:
                 dead.append(ws)
         for ws in dead:
-            self.disconnect(ws)
+            self.disconnect(ws, mid)
         safe = redact_for_remote(event, payload) if remote else None
         if safe is not None:  # PII-free projection only; the join token can never be in it
-            self._tasks.add(t := asyncio.create_task(supabase_broadcast(CHANNEL, event, safe)))
+            self._tasks.add(t := asyncio.create_task(supabase_broadcast(f"{CHANNEL}-{mid}", event, safe)))
             t.add_done_callback(self._tasks.discard)
 
 

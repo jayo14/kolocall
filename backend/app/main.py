@@ -1,31 +1,46 @@
-"""KoloCall FastAPI backend: voice pipeline + deterministic policy + realtime event hub."""
+"""KoloCall FastAPI backend: accounts, voice pipeline, deterministic policy, realtime event hub."""
 
 import asyncio
 import json
+import logging
 import time
+from contextlib import asynccontextmanager
 from typing import Literal, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError
+from starlette.requests import HTTPConnection
 
+from .accounts import (EMAIL_RE, hash_password, login_throttle, make_token, new_merchant_id, new_pair_code,
+                       read_token, verify_password)
 from .config import settings
 from .events import hub
 from .models import CallSession, Invoice, InvoiceStatus
 from .policy import validate_proposal
-from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, require_token, verify_join_token, warn_if_open
-from .store import store
+from .repo import choose_repo
+from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
+from .store import Workspace, new_invoice_id, sample_invoices, store
 from .timeutil import due_date
-from .supabase import supabase_enabled
 from .voice import brain_negotiate, sniff_audio, stt_transcribe, tts_synthesize
 
-warn_if_open()
-app = FastAPI(title="KoloCall Backend", version="1.0.0", dependencies=[Depends(require_token)])
+logger = logging.getLogger("kolocall")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if not store.repo_ready:
+        store.repo, store.repo_ready = await choose_repo(), True
+    logger.info("Storage: %s", store.repo.name)
+    yield
+
+
+app = FastAPI(title="KoloCall Backend", version="2.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
     allow_origin_regex=LAN_ORIGIN_REGEX,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -38,8 +53,87 @@ def _pub(inv: Invoice) -> dict:
     return inv.model_dump(mode="json")
 
 
-async def _push_invoice(inv: Invoice) -> None:
-    await hub.publish("invoice_update", {"invoice": _pub(inv), "kpis": store.kpis()})
+async def _persist(wk: Workspace, inv: Invoice) -> None:
+    try:
+        await store.repo.upsert_invoice(wk.mid, _pub(inv))
+    except Exception as exc:  # a storage blip must never break a live call
+        logger.warning("Could not persist invoice %s: %s", inv.id, exc)
+
+
+async def _push_invoice(wk: Workspace, inv: Invoice) -> None:
+    await _persist(wk, inv)
+    await hub.publish(wk.mid, "invoice_update", {"invoice": _pub(inv), "kpis": wk.kpis()})
+
+
+def _bearer(conn: HTTPConnection) -> Optional[str]:
+    if conn.scope["type"] == "websocket":
+        return conn.query_params.get("token")
+    auth = conn.headers.get("authorization", "")
+    return auth[7:] if auth.lower().startswith("bearer ") else None
+
+
+async def current_ws(conn: HTTPConnection) -> Workspace:
+    """Dependency: the signed-in merchant's workspace, or 401."""
+    mid = read_token(_bearer(conn))
+    wk = await store.get(mid) if mid else None
+    if not wk:
+        raise HTTPException(401, "Please sign in")
+    return wk
+
+
+def _owner(m: dict) -> dict:
+    return {"id": m["id"], "email": m["email"], "business_name": m["business_name"], "pair_code": m["pair_code"]}
+
+
+# --------------------------------------------------------------------------- accounts
+class SignupRequest(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+    business_name: str = Field(min_length=2, max_length=80)
+    min_deposit_pct: float = Field(default=50.0, ge=0, le=100)
+    max_extension_days: int = Field(default=5, ge=0, le=60)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
+
+
+@app.post("/auth/signup")
+async def signup(req: SignupRequest):
+    email = req.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(422, "Enter a valid email address")
+    if await store.repo.get_merchant_by_email(email):
+        raise HTTPException(409, "An account with this email already exists. Log in instead.")
+    rec = {
+        "id": new_merchant_id(), "email": email, "password_hash": hash_password(req.password),
+        "business_name": req.business_name.strip(), "min_deposit_pct": req.min_deposit_pct,
+        "max_extension_days": req.max_extension_days, "pair_code": new_pair_code(),
+    }
+    m = await store.repo.create_merchant(rec)
+    await store.load(m)
+    return {"token": make_token(m["id"]), "merchant": _owner(m)}
+
+
+@app.post("/auth/login")
+async def login(req: LoginRequest, request: Request):
+    email = req.email.strip().lower()
+    key = f"{email}|{request.client.host if request.client else ''}"
+    if login_throttle.blocked(key):
+        raise HTTPException(429, "Too many attempts. Try again in a few minutes.")
+    m = await store.repo.get_merchant_by_email(email)
+    if not m or not verify_password(req.password, m["password_hash"]):
+        login_throttle.fail(key)
+        raise HTTPException(401, "Wrong email or password")
+    login_throttle.clear(key)
+    return {"token": make_token(m["id"]), "merchant": _owner(m)}
+
+
+@app.get("/auth/me")
+async def me(wk: Workspace = Depends(current_ws)):
+    m = await store.repo.get_merchant(wk.mid)
+    return _owner(m)
 
 
 # --------------------------------------------------------------------------- health / state
@@ -48,80 +142,142 @@ async def health():
     return {
         "status": "ok",
         "service": "kolocall-backend",
+        "storage": store.repo.name,
         "stt": "groq/whisper-large-v3-turbo" if settings.groq_api_key else "typed-input only (no GROQ_API_KEY)",
         "brain": "groq/gpt-oss-120b" if settings.groq_api_key else "offline heuristic brain",
         "tts": "elevenlabs" if settings.elevenlabs_api_key else "browser speechSynthesis",
-        "realtime": "supabase+websocket" if supabase_enabled() else "websocket",
+        "realtime": "supabase+websocket" if settings.supabase_url and settings.supabase_service_role_key else "websocket",
     }
 
 
 @app.get("/state")
-async def state():
-    return {"invoices": [_pub(i) for i in store.invoices.values()], "policy": store.policy, "kpis": store.kpis()}
+async def state(wk: Workspace = Depends(current_ws)):
+    return {"invoices": [_pub(i) for i in wk.invoices.values()], "policy": wk.policy,
+            "kpis": wk.kpis(), "pair_code": wk.pair_code}
 
 
 @app.get("/invoices")
-async def list_invoices():
-    return [_pub(i) for i in store.invoices.values()]
+async def list_invoices(wk: Workspace = Depends(current_ws)):
+    return [_pub(i) for i in wk.invoices.values()]
 
 
 @app.get("/invoices/{invoice_id}")
-async def get_invoice(invoice_id: str):
-    inv = store.invoices.get(invoice_id)
+async def get_invoice(invoice_id: str, wk: Workspace = Depends(current_ws)):
+    inv = wk.invoices.get(invoice_id)
     if not inv:
         raise HTTPException(404, "Invoice not found")
     return _pub(inv)
 
 
+class InvoiceCreate(BaseModel):
+    customer_name: str = Field(min_length=1, max_length=80)
+    customer_phone: str = Field(min_length=7, max_length=20)
+    item_description: str = Field(min_length=2, max_length=140)
+    amount_ngn: float = Field(gt=0, le=1_000_000_000)
+    days_overdue: int = Field(default=0, ge=0, le=3650)
+
+
+@app.post("/invoices", status_code=201)
+async def create_invoice(req: InvoiceCreate, wk: Workspace = Depends(current_ws)):
+    digits = "".join(c for c in req.customer_phone if c.isdigit())
+    if len(digits) < 10:
+        raise HTTPException(422, "Enter a valid phone number")
+    inv = Invoice(id=new_invoice_id(), customer_name=req.customer_name.strip(), customer_phone=req.customer_phone.strip(),
+                  item_description=req.item_description.strip(), amount_ngn=round(req.amount_ngn, 2), days_overdue=req.days_overdue)
+    wk.invoices[inv.id] = inv
+    await _push_invoice(wk, inv)
+    return _pub(inv)
+
+
+@app.post("/invoices/sample")
+async def load_sample(wk: Workspace = Depends(current_ws)):
+    """Starter invoices so a new merchant can try a call straight away."""
+    added = sample_invoices()
+    for inv in added:
+        wk.invoices[inv.id] = inv
+        await _push_invoice(wk, inv)
+    return [_pub(i) for i in added]
+
+
+@app.delete("/invoices/{invoice_id}")
+async def delete_invoice(invoice_id: str, wk: Workspace = Depends(current_ws)):
+    inv = wk.invoices.get(invoice_id)
+    if not inv:
+        raise HTTPException(404, "Invoice not found")
+    if inv.status in (InvoiceStatus.RINGING, InvoiceStatus.NEGOTIATING):
+        raise HTTPException(409, "Invoice is in a live call")
+    del wk.invoices[invoice_id]
+    try:
+        await store.repo.delete_invoice(wk.mid, invoice_id)
+    except Exception as exc:
+        logger.warning("Could not delete invoice %s: %s", invoice_id, exc)
+    await hub.publish(wk.mid, "invoice_removed", {"invoice_id": invoice_id, "kpis": wk.kpis()})
+    return {"ok": True}
+
+
 @app.get("/policy")
-async def get_policy():
-    return store.policy
+async def get_policy(wk: Workspace = Depends(current_ws)):
+    return wk.policy
 
 
 class PolicyUpdateRequest(BaseModel):
+    business_name: Optional[str] = Field(default=None, min_length=2, max_length=80)
     min_deposit_pct: Optional[float] = Field(default=None, ge=0, le=100)
     max_extension_days: Optional[int] = Field(default=None, ge=0, le=60)
 
 
 @app.post("/policy")
-async def update_policy(req: PolicyUpdateRequest):
-    if req.min_deposit_pct is not None:
-        store.policy.min_deposit_pct = req.min_deposit_pct
-    if req.max_extension_days is not None:
-        store.policy.max_extension_days = req.max_extension_days
-    await hub.publish("policy_update", store.policy.model_dump(mode="json"))
-    return store.policy
+async def update_policy(req: PolicyUpdateRequest, wk: Workspace = Depends(current_ws)):
+    patch = req.model_dump(exclude_none=True)
+    for k, v in patch.items():
+        setattr(wk.policy, k, v.strip() if isinstance(v, str) else v)
+    if patch:
+        try:
+            await store.repo.update_merchant(wk.mid, patch)
+        except Exception as exc:
+            logger.warning("Could not persist policy: %s", exc)
+    await hub.publish(wk.mid, "policy_update", wk.policy.model_dump(mode="json"))
+    return wk.policy
 
 
 # --------------------------------------------------------------------------- event socket
 @app.websocket("/ws/events")
 async def events_socket(ws: WebSocket):
-    """Dashboard + /call subscribe here (Supabase Realtime mirrors the same events)."""
-    await hub.connect(ws)
+    """Dashboard (?token=) and the customer phone (?pair=) subscribe here, scoped to one merchant."""
+    mid = read_token(ws.query_params.get("token"))
+    wk = await store.get(mid) if mid else await store.by_pair(ws.query_params.get("pair", ""))
+    if not wk:
+        await ws.accept()
+        await ws.close(code=4401, reason="Sign in or pair first")
+        return
+    await hub.connect(ws, wk.mid)
     try:
         while True:
             await ws.receive_text()
     except WebSocketDisconnect:
         pass
     finally:
-        hub.disconnect(ws)
+        hub.disconnect(ws, wk.mid)
 
 
 @app.get("/calls/ringing")
-async def ringing_call():
-    """Lets /call pick up a ring it opened too late to hear on the socket."""
-    for c in sorted(store.calls.values(), key=lambda c: c.created_at, reverse=True):
+async def ringing_call(pair: str = ""):
+    """Lets the customer phone pick up a ring it opened too late to hear on the socket."""
+    wk = await store.by_pair(pair)
+    if not wk:
+        raise HTTPException(404, "Unknown pairing code")
+    for c in sorted(wk.calls.values(), key=lambda c: c.created_at, reverse=True):
         if c.status == "RINGING":
-            return _ring_payload(c)
+            return _ring_payload(wk, c)
     return None
 
 
-def _ring_payload(c: CallSession) -> dict:
-    inv = store.invoices[c.invoice_id]
+def _ring_payload(wk: Workspace, c: CallSession) -> dict:
+    inv = wk.invoices[c.invoice_id]
     return {
         "call_id": c.id, "invoice_id": inv.id, "customer_name": inv.customer_name,
         "amount_ngn": inv.amount_ngn, "item_description": inv.item_description,
-        "business_name": store.policy.business_name, "status": "RINGING",
+        "business_name": wk.policy.business_name, "status": "RINGING",
         "join_token": join_token(c.id),  # never mirrored to Supabase (see EventHub)
     }
 
@@ -140,95 +296,100 @@ class StartCallRequest(BaseModel):
 
 
 @app.post("/calls/start")
-async def start_call(req: StartCallRequest):
-    inv = store.invoices.get(req.invoice_id)
+async def start_call(req: StartCallRequest, wk: Workspace = Depends(current_ws)):
+    inv = wk.invoices.get(req.invoice_id)
     if not inv:
         raise HTTPException(404, "Invoice not found")
     if inv.status != InvoiceStatus.OVERDUE:
         raise HTTPException(409, f"Invoice is {inv.status.value}; reset it to call again")
-    if store.live_call():
+    if wk.live_call():
         raise HTTPException(409, "Another call is already in progress")
 
     call = CallSession(id=new_call_id(), invoice_id=inv.id,
                        customer_name=inv.customer_name, status="RINGING",
-                       policy_snapshot=store.policy.model_copy(deep=True))
-    store.calls[call.id] = call
-    store.history[call.id] = []
+                       policy_snapshot=wk.policy.model_copy(deep=True))
+    wk.calls[call.id] = call
+    wk.history[call.id] = []
     inv.status = InvoiceStatus.RINGING
-    await hub.publish("call_ringing", _ring_payload(call))
-    await _push_invoice(inv)
-    asyncio.create_task(_ring_timeout(call.id))
+    await hub.publish(wk.mid, "call_ringing", _ring_payload(wk, call))
+    await _push_invoice(wk, inv)
+    asyncio.create_task(_ring_timeout(wk, call.id))
     return {"call_id": call.id, "invoice_id": inv.id, "customer_name": inv.customer_name, "status": "RINGING", "join_token": join_token(call.id)}
 
 
-async def _ring_timeout(call_id: str, seconds: int = 45) -> None:
+async def _ring_timeout(wk: Workspace, call_id: str, seconds: int = 45) -> None:
     await asyncio.sleep(seconds)
-    call = store.calls.get(call_id)
+    call = wk.calls.get(call_id)
     if call and call.status == "RINGING":
-        await _finish(call, "MISSED")
+        await _finish(wk, call, "MISSED")
 
 
-async def _finish(call: CallSession, status: str) -> None:
+async def _finish(wk: Workspace, call: CallSession, status: str) -> None:
     """Close a call that did not end in PROMISED/ESCALATED and return the invoice to OVERDUE."""
-    inv = store.invoices[call.invoice_id]
+    inv = wk.invoices[call.invoice_id]
     if call.status in ("PROMISED", "ESCALATED"):
         return
     call.status = status
     if inv.status in (InvoiceStatus.RINGING, InvoiceStatus.NEGOTIATING):
         inv.status = InvoiceStatus.OVERDUE
     event = {"DECLINED": "call_declined", "MISSED": "call_ended"}.get(status, "call_ended")
-    await hub.publish(event, {"call_id": call.id, "invoice_id": inv.id, "status": status})
-    await _push_invoice(inv)
+    await hub.publish(wk.mid, event, {"call_id": call.id, "invoice_id": inv.id, "status": status})
+    await _push_invoice(wk, inv)
 
 
 @app.post("/calls/{call_id}/decline")
-async def decline_call(call_id: str):
-    call = store.calls.get(call_id)
-    if not call:
+async def decline_call(call_id: str, jt: str = ""):
+    """Called by the customer phone, so it is authorised by the call's join token."""
+    wk = store.find_call(call_id)
+    if not wk or not verify_join_token(call_id, jt):
         raise HTTPException(404, "Call not found")
-    await _finish(call, "DECLINED")
+    call = wk.calls[call_id]
+    await _finish(wk, call, "DECLINED")
     return {"status": call.status}
 
 
 @app.get("/calls/{call_id}")
-async def get_call(call_id: str):
-    call = store.calls.get(call_id)
+async def get_call(call_id: str, wk: Workspace = Depends(current_ws)):
+    call = wk.calls.get(call_id)
     if not call:
         raise HTTPException(404, "Call not found")
     return call
 
 
 @app.post("/invoices/{invoice_id}/mark-paid")
-async def mark_paid(invoice_id: str):
+async def mark_paid(invoice_id: str, wk: Workspace = Depends(current_ws)):
     """Simulated Paystack webhook: PROMISED -> PAID."""
-    inv = store.invoices.get(invoice_id)
+    inv = wk.invoices.get(invoice_id)
     if not inv:
         raise HTTPException(404, "Invoice not found")
     if inv.status != InvoiceStatus.PROMISED:
         raise HTTPException(409, "Only PROMISED invoices can be marked paid")
     inv.status = InvoiceStatus.PAID
-    await hub.publish("payment_received", {"invoice_id": inv.id, "amount_ngn": inv.agreed_deposit_ngn})
-    await _push_invoice(inv)
+    await hub.publish(wk.mid, "payment_received", {"invoice_id": inv.id, "amount_ngn": inv.agreed_deposit_ngn})
+    await _push_invoice(wk, inv)
     return _pub(inv)
 
 
 @app.post("/invoices/{invoice_id}/reset")
-async def reset_invoice(invoice_id: str):
-    if invoice_id not in store.invoices:
+async def reset_invoice(invoice_id: str, wk: Workspace = Depends(current_ws)):
+    if invoice_id not in wk.invoices:
         raise HTTPException(404, "Invoice not found")
-    if store.invoices[invoice_id].status in (InvoiceStatus.RINGING, InvoiceStatus.NEGOTIATING):
+    if wk.invoices[invoice_id].status in (InvoiceStatus.RINGING, InvoiceStatus.NEGOTIATING):
         raise HTTPException(409, "Invoice is in a live call")
-    inv = store.reset_invoice(invoice_id)
-    await _push_invoice(inv)
+    inv = wk.reset_invoice(invoice_id)
+    await _push_invoice(wk, inv)
     return _pub(inv)
 
 
 @app.post("/demo/reset")
-async def demo_reset():
-    if store.live_call():
+async def reset_all(wk: Workspace = Depends(current_ws)):
+    """Put every invoice back to OVERDUE (clears promises and escalations). Invoices are kept."""
+    if wk.live_call():
         raise HTTPException(409, "A call is in progress; end it before resetting")
-    store.reset()
-    await hub.publish("workspace_reset", {"invoices": [_pub(i) for i in store.invoices.values()], "kpis": store.kpis()})
+    wk.reset_all()
+    for inv in wk.invoices.values():
+        await _persist(wk, inv)
+    await hub.publish(wk.mid, "workspace_reset", {"invoices": [_pub(i) for i in wk.invoices.values()], "kpis": wk.kpis()})
     return {"ok": True}
 
 
@@ -254,8 +415,9 @@ def _greeting(inv: Invoice, policy) -> str:
 @app.websocket("/ws/call/{call_id}")
 async def call_websocket(ws: WebSocket, call_id: str):
     await ws.accept()
-    session = store.calls.get(call_id)
-    inv = store.invoices.get(session.invoice_id) if session else None
+    wk = store.find_call(call_id)
+    session = wk.calls.get(call_id) if wk else None
+    inv = wk.invoices.get(session.invoice_id) if session else None
     if not verify_join_token(call_id, ws.query_params.get("jt")):
         await ws.close(code=4003, reason="Invalid join token")
         return
@@ -269,14 +431,14 @@ async def call_websocket(ws: WebSocket, call_id: str):
 
     session.status = "ACTIVE"
     inv.status = InvoiceStatus.NEGOTIATING
-    history = store.history.setdefault(call_id, [])
-    await hub.publish("call_active", {"call_id": call_id, "status": "ACTIVE", "invoice_id": inv.id})
-    await _push_invoice(inv)
+    history = wk.history.setdefault(call_id, [])
+    await hub.publish(wk.mid, "call_active", {"call_id": call_id, "status": "ACTIVE", "invoice_id": inv.id})
+    await _push_invoice(wk, inv)
 
-    policy = session.policy_snapshot or store.policy
+    policy = session.policy_snapshot or wk.policy
     greeting = _greeting(inv, policy)
     history.append({"speaker": "agent", "text": greeting})
-    await hub.publish("transcript", {"call_id": call_id, "turn": 0, "speaker": "agent", "text": greeting})
+    await hub.publish(wk.mid, "transcript", {"call_id": call_id, "turn": 0, "speaker": "agent", "text": greeting})
     await _speak(ws, greeting, final=False)
 
     turn, blocked, stalled = 0, 0, 0
@@ -296,7 +458,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
                     continue
                 t0 = time.perf_counter()
                 await ws.send_text(json.dumps({"type": "thinking"}))
-                await hub.publish("agent_state", {"call_id": call_id, "state": "transcribing"}, remote=False, keep=False)
+                await hub.publish(wk.mid, "agent_state", {"call_id": call_id, "state": "transcribing"}, remote=False, keep=False)
                 filename, mime = sniff_audio(audio)
                 text = await stt_transcribe(audio, filename=filename, mime=mime)
                 if text is None:
@@ -308,7 +470,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 except ValidationError:
                     continue  # malformed frame: drop it, never crash the call
                 if frame.type == "level":
-                    await hub.publish("audio_level", {"call_id": call_id, "v": frame.v, "who": frame.who},
+                    await hub.publish(wk.mid, "audio_level", {"call_id": call_id, "v": frame.v, "who": frame.who},
                                       remote=False, keep=False)
                     continue
                 if frame.type == "end":
@@ -326,7 +488,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 await ws.close(code=4008, reason="Turn limit reached")
                 break
             text = text[:600]
-            await hub.publish("transcript", {"call_id": call_id, "turn": turn, "speaker": "customer", "text": text})
+            await hub.publish(wk.mid, "transcript", {"call_id": call_id, "turn": turn, "speaker": "customer", "text": text})
             await ws.send_text(json.dumps({"type": "customer", "text": text}))
 
             proposal, _ = await brain_negotiate(
@@ -358,10 +520,10 @@ async def call_websocket(ws: WebSocket, call_id: str):
             trace.update(call_id=call_id, latency_ms=latency_ms,
                          policy={"min_deposit_pct": policy.min_deposit_pct,
                                  "max_extension_days": policy.max_extension_days})
-            await hub.publish("policy_trace", trace)
+            await hub.publish(wk.mid, "policy_trace", trace)
             inv.sentiment = proposal.sentiment
             history.append({"speaker": "agent", "text": audit.agent_reply_text})
-            await hub.publish("transcript", {"call_id": call_id, "turn": turn, "speaker": "agent",
+            await hub.publish(wk.mid, "transcript", {"call_id": call_id, "turn": turn, "speaker": "agent",
                                              "text": audit.agent_reply_text, "verdict": audit.verdict})
 
             outcome = None
@@ -378,20 +540,20 @@ async def call_websocket(ws: WebSocket, call_id: str):
                          outcome=outcome, latency_ms=latency_ms)
             if outcome:
                 closed = True
-                await hub.publish("call_promised" if outcome == "PROMISED" else "call_escalated", {
+                await hub.publish(wk.mid, "call_promised" if outcome == "PROMISED" else "call_escalated", {
                     "call_id": call_id, "status": outcome, "invoice_id": inv.id,
                     "agreed_deposit_ngn": inv.agreed_deposit_ngn, "promised_balance_date": inv.promised_balance_date,
                 })
-                await _push_invoice(inv)
+                await _push_invoice(wk, inv)
 
     except WebSocketDisconnect:
         pass
     finally:
         store.sockets.discard(call_id)
         if session.status not in ("PROMISED", "ESCALATED"):
-            await _finish(session, "COMPLETED")
+            await _finish(wk, session, "COMPLETED")
         elif session.status in ("PROMISED", "ESCALATED"):
-            await hub.publish("call_ended", {"call_id": call_id, "status": session.status, "invoice_id": inv.id})
+            await hub.publish(wk.mid, "call_ended", {"call_id": call_id, "status": session.status, "invoice_id": inv.id})
 
 
 def _due_label(terms) -> tuple[str, Optional[str]]:
@@ -413,24 +575,24 @@ class WhatsAppSettlementRequest(BaseModel):
 
 
 @app.post("/settlement/whatsapp")
-async def whatsapp_settlement(req: WhatsAppSettlementRequest):
+async def whatsapp_settlement(req: WhatsAppSettlementRequest, wk: Workspace = Depends(current_ws)):
     inv: Optional[Invoice] = None
-    if req.call_id and req.call_id in store.calls:
-        inv = store.invoices.get(store.calls[req.call_id].invoice_id)
+    if req.call_id and req.call_id in wk.calls:
+        inv = wk.invoices.get(wk.calls[req.call_id].invoice_id)
     elif req.invoice_id:
-        inv = store.invoices.get(req.invoice_id)
+        inv = wk.invoices.get(req.invoice_id)
     if not inv:
         raise HTTPException(404, "Call or invoice not found")
     if inv.status not in (InvoiceStatus.PROMISED, InvoiceStatus.PAID):
         raise HTTPException(409, "No payment commitment on this invoice")
 
-    deposit = inv.agreed_deposit_ngn or inv.amount_ngn * store.policy.min_deposit_pct / 100
+    deposit = inv.agreed_deposit_ngn or inv.amount_ngn * wk.policy.min_deposit_pct / 100
     balance = max(inv.amount_ngn - deposit, 0)
     due = inv.promised_balance_date or "—"
     link = f"{PAYMENT_LINK}/{inv.id}"
     first = inv.customer_name
     lines = [
-        f"Hello {first}, thank you for speaking with KoloCall on behalf of {store.policy.business_name}. 🙏",
+        f"Hello {first}, thank you for speaking with KoloCall on behalf of {wk.policy.business_name}. 🙏",
         "",
         "Here is what we agreed:",
         f"• Invoice: {inv.item_description} (₦{inv.amount_ngn:,.0f})",

@@ -6,16 +6,29 @@ from fastapi.testclient import TestClient
 
 from app.config import settings
 from app.main import app
-from app.store import store
+from app.store import sample_invoices, store
+
+
+def signup(c, email="owner@okapi.ng", name="Okapi Creative Studio"):
+    """Create an account and return its auth headers + workspace."""
+    r = c.post("/auth/signup", json={"email": email, "password": "correct horse", "business_name": name})
+    assert r.status_code == 200, r.text
+    mid = r.json()["merchant"]["id"]
+    wk = store.workspaces[mid]
+    wk.invoices = {i.id: i for i in sample_invoices("inv")}  # deterministic ids: inv_001..inv_004
+    return {"Authorization": f"Bearer {r.json()['token']}"}, wk
 
 
 @pytest.fixture(autouse=True)
 def client(monkeypatch):
     monkeypatch.setattr(settings, "groq_api_key", "")
     monkeypatch.setattr(settings, "elevenlabs_api_key", "")
-    store.reset()
-    store.policy.min_deposit_pct, store.policy.max_extension_days = 50.0, 5
+    monkeypatch.setattr(settings, "use_supabase_db", False)
     with TestClient(app) as c:
+        store.reset_memory()
+        headers, wk = signup(c)
+        c.headers.update(headers)
+        c.wk = wk
         yield c
 
 
@@ -87,9 +100,11 @@ def test_policy_slider_changes_next_call(client):
 
 
 def test_decline_returns_invoice_to_overdue(client):
-    cid = client.post("/calls/start", json={"invoice_id": "inv_002"}).json()["call_id"]
-    assert client.get("/calls/ringing").json()["call_id"] == cid
-    client.post(f"/calls/{cid}/decline")
+    started = client.post("/calls/start", json={"invoice_id": "inv_002"}).json()
+    cid = started["call_id"]
+    pair = client.get("/auth/me").json()["pair_code"]
+    assert client.get(f"/calls/ringing?pair={pair}").json()["call_id"] == cid
+    client.post(f"/calls/{cid}/decline?jt={started['join_token']}")
     assert client.get("/invoices/inv_002").json()["status"] == "OVERDUE"
 
 
@@ -98,7 +113,7 @@ def test_cannot_double_call_and_reset(client):
     assert client.post("/calls/start", json={"invoice_id": "inv_002"}).status_code == 409
     assert client.post("/demo/reset").status_code == 409  # never wipe a live call
     assert client.post("/invoices/inv_001/reset").status_code == 409
-    client.post(f"/calls/{cid}/decline")
+    client.post(f"/calls/{cid}/decline?jt={__import__('app.security', fromlist=['x']).join_token(cid)}")
     assert client.post("/demo/reset").status_code == 200
     assert client.get("/invoices/inv_001").json()["status"] == "OVERDUE"
 
@@ -129,21 +144,6 @@ def test_second_socket_on_same_call_is_refused(client):
         with pytest.raises(Exception):
             dup.receive_text()
     cm.__exit__(None, None, None)
-
-
-def test_api_token_enforced_when_configured(client, monkeypatch):
-    monkeypatch.setattr(settings, "api_token", "s3cret")
-    assert client.get("/health").status_code == 200  # probes stay public
-    assert client.get("/state").status_code == 401
-    assert client.post("/demo/reset").status_code == 401
-    assert client.post("/policy", json={"min_deposit_pct": 0}, headers={"Authorization": "Bearer nope"}).status_code == 401
-    assert client.get("/state", headers={"Authorization": "Bearer s3cret"}).status_code == 200
-    assert store.policy.min_deposit_pct == 50.0
-    with pytest.raises(Exception):
-        with client.websocket_connect("/ws/events"):
-            pass
-    with client.websocket_connect("/ws/events?token=s3cret"):
-        pass
 
 
 def test_malformed_and_oversize_frames_do_not_kill_the_call(client):
@@ -223,3 +223,101 @@ def test_promise_stores_absolute_lagos_date(client):
     from app.timeutil import due_date
     assert iso == due_date(4).date().isoformat()
     cm.__exit__(None, None, None)
+
+
+# ----------------------------------------------------------------------------- accounts
+def test_protected_routes_need_a_session():
+    with TestClient(app) as anon:
+        for method, path in (("get", "/state"), ("post", "/calls/start"), ("post", "/policy"), ("post", "/demo/reset"), ("get", "/auth/me")):
+            assert getattr(anon, method)(path).status_code == 401, path
+        assert anon.get("/state", headers={"Authorization": "Bearer forged.1.abc"}).status_code == 401
+        assert anon.get("/health").status_code == 200
+        with pytest.raises(Exception):
+            with anon.websocket_connect("/ws/events") as ws:
+                ws.receive_text()
+
+
+def test_signup_login_and_duplicate(client):
+    with TestClient(app) as anon:
+        assert anon.post("/auth/signup", json={"email": "owner@okapi.ng", "password": "another long pass", "business_name": "Dup"}).status_code == 409
+        assert anon.post("/auth/signup", json={"email": "bad", "password": "longenough1", "business_name": "Bad"}).status_code == 422
+        assert anon.post("/auth/signup", json={"email": "a@b.co", "password": "short", "business_name": "Short"}).status_code == 422
+        assert anon.post("/auth/login", json={"email": "owner@okapi.ng", "password": "nope nope"}).status_code == 401
+        ok = anon.post("/auth/login", json={"email": "OWNER@okapi.ng", "password": "correct horse"})
+        assert ok.status_code == 200 and "password" not in json.dumps(ok.json())
+        me = anon.get("/auth/me", headers={"Authorization": f"Bearer {ok.json()['token']}"}).json()
+        assert me["business_name"] == "Okapi Creative Studio" and len(me["pair_code"]) == 6
+
+
+def test_login_is_throttled_after_repeated_failures():
+    from app.accounts import login_throttle
+    login_throttle.hits.clear()
+    with TestClient(app) as anon:
+        anon.post("/auth/signup", json={"email": "t@x.ng", "password": "long enough pw", "business_name": "Thr"})
+        codes = [anon.post("/auth/login", json={"email": "t@x.ng", "password": "wrong"}).status_code for _ in range(10)]
+    assert codes[:8] == [401] * 8 and codes[-1] == 429
+    login_throttle.hits.clear()
+
+
+def test_merchants_cannot_see_or_touch_each_others_data(client):
+    with TestClient(app) as other:
+        h2, wk2 = signup(other, "rival@shop.ng", "Rival Shop")
+        other.headers.update(h2)
+        assert other.get("/invoices/inv_001").status_code == 200  # rival has its own inv_001 (test ids repeat)
+        other.post("/policy", json={"min_deposit_pct": 90})
+        assert client.get("/policy").json()["min_deposit_pct"] == 50  # unchanged
+        created = client.post("/invoices", json={"customer_name": "Only Mine", "customer_phone": "08011112222",
+                                                 "item_description": "Secret job", "amount_ngn": 5000}).json()
+        assert other.get(f"/invoices/{created['id']}").status_code == 404
+        assert other.delete(f"/invoices/{created['id']}").status_code == 404
+        assert created["id"] not in [i["id"] for i in other.get("/invoices").json()]
+
+
+def test_create_and_delete_invoice_and_kpis(client):
+    r = client.post("/invoices", json={"customer_name": "Emeka", "customer_phone": "+234 801 222 3333",
+                                       "item_description": "Photography", "amount_ngn": 80000, "days_overdue": 3})
+    assert r.status_code == 201 and r.json()["status"] == "OVERDUE"
+    assert client.get("/state").json()["kpis"]["total_overdue_ngn"] == 250000 + 80000
+    assert client.post("/invoices", json={"customer_name": "X", "customer_phone": "123", "item_description": "Bad phone", "amount_ngn": 10}).status_code == 422
+    assert client.post("/invoices", json={"customer_name": "X", "customer_phone": "08011112222", "item_description": "Zero", "amount_ngn": 0}).status_code == 422
+    assert client.delete(f"/invoices/{r.json()['id']}").status_code == 200
+    assert client.get("/state").json()["kpis"]["total_overdue_ngn"] == 250000
+
+
+def test_new_merchant_starts_empty_and_can_load_samples():
+    with TestClient(app) as c:
+        r = c.post("/auth/signup", json={"email": "new@biz.ng", "password": "long enough pw", "business_name": "Fresh Biz"})
+        h = {"Authorization": f"Bearer {r.json()['token']}"}
+        assert c.get("/state", headers=h).json()["invoices"] == []
+        assert len(c.post("/invoices/sample", headers=h).json()) == 4
+        assert len(c.get("/invoices", headers=h).json()) == 4
+
+
+def test_accounts_and_invoices_persist_through_the_repo(client):
+    """A fresh process (empty cache) must reload the same merchant and invoices from the repo."""
+    created = client.post("/invoices", json={"customer_name": "Keep", "customer_phone": "08033334444",
+                                             "item_description": "Persisted", "amount_ngn": 1234}).json()
+    store.workspaces.clear()  # simulate a backend restart; the repo survives
+    with TestClient(app) as again:
+        tok = again.post("/auth/login", json={"email": "owner@okapi.ng", "password": "correct horse"}).json()["token"]
+        invs = again.get("/invoices", headers={"Authorization": f"Bearer {tok}"}).json()
+        assert created["id"] in [i["id"] for i in invs]
+
+
+def test_phone_pairing_scopes_ringing_calls(client):
+    pair = client.get("/auth/me").json()["pair_code"]
+    cid = client.post("/calls/start", json={"invoice_id": "inv_001"}).json()["call_id"]
+    with TestClient(app) as phone:
+        assert phone.get(f"/calls/ringing?pair={pair}").json()["call_id"] == cid
+        assert phone.get("/calls/ringing?pair=ZZZZZZ").status_code == 404
+        h2, _ = signup(phone, "rival@shop.ng", "Rival")
+        rival_pair = phone.get("/auth/me", headers=h2).json()["pair_code"]
+        assert phone.get(f"/calls/ringing?pair={rival_pair}").json() is None  # rival's phone hears nothing
+        with phone.websocket_connect(f"/ws/events?pair={pair}"):
+            pass
+
+
+def test_only_the_phone_with_the_join_token_can_decline(client):
+    started = client.post("/calls/start", json={"invoice_id": "inv_001"}).json()
+    assert client.post(f"/calls/{started['call_id']}/decline").status_code == 404
+    assert client.post(f"/calls/{started['call_id']}/decline?jt={started['join_token']}").status_code == 200

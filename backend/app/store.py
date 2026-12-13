@@ -1,59 +1,116 @@
-"""In-memory demo workspace: Okapi Creative Studio (see supabase/schema.sql for the Postgres shape)."""
+"""Per-merchant workspaces held in memory, backed by a Repo (Supabase or memory).
 
-from typing import Dict
+Merchant accounts and invoices persist; calls, transcripts and sockets are live-only state.
+"""
+
+import logging
+import secrets
+from typing import Dict, Optional
 
 from .models import CallSession, Invoice, InvoiceStatus, MerchantPolicy
+from .repo import MemoryRepo, Repo
+
+logger = logging.getLogger("kolocall")
+
+SAMPLE_ROWS = [
+    ("Chinedu", "+2348012345678", "Logo design + brand identity", 45000, 12),
+    ("Sister Bola", "+2348012345679", "Social media management (3 months)", 60000, 8),
+    ("Tunde", "+2348012345680", "Website development balance", 120000, 20),
+    ("Ada", "+2348012345681", "Print flyers & business cards", 25000, 5),
+]
 
 
-def seed_policy() -> MerchantPolicy:
-    return MerchantPolicy(id="pol_001", business_name="Okapi Creative Studio",
-                          min_deposit_pct=50.0, max_extension_days=5, tone_mode="WARM_BILINGUAL")
+def new_invoice_id() -> str:
+    return f"inv_{secrets.token_hex(6)}"
 
 
-def seed_invoices() -> Dict[str, Invoice]:
-    rows = [
-        ("inv_001", "Chinedu", "+2348012345678", "Logo design + brand identity", 45000, 12),
-        ("inv_002", "Sister Bola", "+2348012345679", "Social media management (3 months)", 60000, 8),
-        ("inv_003", "Tunde", "+2348012345680", "Website development balance", 120000, 20),
-        ("inv_004", "Ada", "+2348012345681", "Print flyers & business cards", 25000, 5),
+def sample_invoices(prefix: Optional[str] = None) -> list[Invoice]:
+    """Starter invoices a new merchant can load. `prefix` gives deterministic ids (tests)."""
+    return [
+        Invoice(id=f"{prefix}_{n:03d}" if prefix else new_invoice_id(), customer_name=name, customer_phone=ph,
+                item_description=desc, amount_ngn=float(amt), days_overdue=days)
+        for n, (name, ph, desc, amt, days) in enumerate(SAMPLE_ROWS, start=1)
     ]
-    return {
-        i: Invoice(id=i, customer_name=n, customer_phone=ph, item_description=d,
-                   amount_ngn=float(a), days_overdue=o, status=InvoiceStatus.OVERDUE)
-        for i, n, ph, d, a, o in rows
-    }
 
 
-class Store:
-    def __init__(self) -> None:
-        self.policy = seed_policy()
-        self.invoices = seed_invoices()
+class Workspace:
+    def __init__(self, merchant: dict, invoices: list[Invoice]) -> None:
+        self.mid: str = merchant["id"]
+        self.pair_code: str = merchant["pair_code"]
+        self.policy = MerchantPolicy(id=merchant["id"], business_name=merchant["business_name"],
+                                     min_deposit_pct=float(merchant["min_deposit_pct"]),
+                                     max_extension_days=int(merchant["max_extension_days"]))
+        self.invoices: Dict[str, Invoice] = {i.id: i for i in invoices}
         self.calls: Dict[str, CallSession] = {}
         self.history: Dict[str, list] = {}
-        self.sockets: set[str] = set()  # call ids with a live audio socket
 
     def live_call(self) -> bool:
         return any(c.status in ("RINGING", "ACTIVE") for c in self.calls.values())
 
-    def reset(self) -> None:
-        self.invoices = seed_invoices()
-        self.calls.clear()
-        self.history.clear()
-
     def reset_invoice(self, invoice_id: str) -> Invoice:
-        fresh = seed_invoices()[invoice_id]
+        old = self.invoices[invoice_id]
+        fresh = Invoice(id=old.id, customer_name=old.customer_name, customer_phone=old.customer_phone,
+                        item_description=old.item_description, amount_ngn=old.amount_ngn, days_overdue=old.days_overdue)
         self.invoices[invoice_id] = fresh
         return fresh
+
+    def reset_all(self) -> None:
+        for iid in list(self.invoices):
+            self.reset_invoice(iid)
+        self.calls.clear()
+        self.history.clear()
 
     def kpis(self) -> dict:
         inv = list(self.invoices.values())
         live = sum(1 for c in self.calls.values() if c.status in ("RINGING", "ACTIVE"))
         return {
-            "total_overdue_ngn": sum(i.amount_ngn for i in inv if i.status not in (InvoiceStatus.PAID,)),
+            "total_overdue_ngn": sum(i.amount_ngn for i in inv if i.status != InvoiceStatus.PAID),
             "promised_ngn": sum(i.agreed_deposit_ngn or 0 for i in inv if i.status in (InvoiceStatus.PROMISED, InvoiceStatus.PAID)),
             "active_calls": live,
             "escalations": sum(1 for i in inv if i.status == InvoiceStatus.ESCALATED),
         }
+
+
+class Store:
+    def __init__(self) -> None:
+        self.repo: Repo = MemoryRepo()
+        self.repo_ready = False  # set once the real repo has been chosen at startup
+        self.workspaces: Dict[str, Workspace] = {}
+        self.sockets: set[str] = set()  # call ids with a live audio socket
+
+    async def load(self, merchant: dict) -> Workspace:
+        ws = self.workspaces.get(merchant["id"])
+        if ws is None:
+            rows = await self.repo.list_invoices(merchant["id"])
+            invs = []
+            for r in rows:
+                for k in ("amount_ngn", "agreed_deposit_ngn"):
+                    if r.get(k) is not None:
+                        r[k] = float(r[k])
+                invs.append(Invoice(**r))
+            ws = self.workspaces[merchant["id"]] = Workspace(merchant, invs)
+        return ws
+
+    async def get(self, mid: str) -> Optional[Workspace]:
+        if mid in self.workspaces:
+            return self.workspaces[mid]
+        m = await self.repo.get_merchant(mid)
+        return await self.load(m) if m else None
+
+    async def by_pair(self, code: str) -> Optional[Workspace]:
+        code = (code or "").strip().upper()
+        for ws in self.workspaces.values():
+            if ws.pair_code == code:
+                return ws
+        m = await self.repo.get_merchant_by_pair(code) if code else None
+        return await self.load(m) if m else None
+
+    def find_call(self, call_id: str) -> Optional[Workspace]:
+        return next((w for w in self.workspaces.values() if call_id in w.calls), None)
+
+    def reset_memory(self) -> None:
+        """Tests: drop every cached workspace and start from an empty in-memory repo."""
+        self.repo, self.repo_ready, self.workspaces, self.sockets = MemoryRepo(), True, {}, set()
 
 
 store = Store()

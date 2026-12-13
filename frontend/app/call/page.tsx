@@ -30,6 +30,9 @@ export default function CallPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   const [showType, setShowType] = useState(false);
+  const [pair, setPair] = useState<string | null>(null); // "" = checked, none saved
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -46,6 +49,12 @@ export default function CallPage() {
   const lastLevelSent = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("code");
+    setPair((fromUrl || localStorage.getItem("kolocall.pair") || "").toUpperCase());
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
   useEffect(() => { stageRef.current = stage; }, [stage]);
   useEffect(() => { mutedRef.current = muted; streamRef.current?.getAudioTracks().forEach((t) => (t.enabled = !muted)); }, [muted]);
   useEffect(() => { scrollRef.current?.scrollTo({ top: 1e6, behavior: "smooth" }); }, [bubbles]);
@@ -65,19 +74,19 @@ export default function CallPage() {
       setStage("IDLE"); setNotice("Missed call");
     }
     if (event === "workspace_reset" && stageRef.current === "INCOMING") setStage("IDLE");
-  });
+  }, pair ?? "");
 
   // catch a ring that fired before this page connected
   useEffect(() => {
-    if (stage !== "IDLE") return;
+    if (stage !== "IDLE" || !pair) return;
     let alive = true;
     const poll = async () => {
-      try { const r = await api<Ring | null>("/calls/ringing"); if (alive && r) onRing(r); } catch {}
+      try { const r = await api<Ring | null>(`/calls/ringing?pair=${encodeURIComponent(pair!)}`); if (alive && r) onRing(r); } catch {}
     };
     poll();
     const t = setInterval(poll, 2500);
     return () => { alive = false; clearInterval(t); };
-  }, [stage, onRing]);
+  }, [stage, onRing, pair]);
 
   // ringtone + vibration (audio context is unlocked by the "Go online" tap)
   useEffect(() => {
@@ -239,8 +248,22 @@ export default function CallPage() {
   const decline = async () => {
     const r = ringRef.current;
     setStage("IDLE");
-    if (r) api(`/calls/${r.call_id}/decline`, { method: "POST" }).catch(() => {});
+    if (r) api(`/calls/${r.call_id}/decline?jt=${r.join_token}`, { method: "POST" }).catch(() => {});
   };
+
+  const connectCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = codeInput.trim().toUpperCase();
+    setCodeError(null);
+    try {
+      await api(`/calls/ringing?pair=${encodeURIComponent(code)}`);
+      localStorage.setItem("kolocall.pair", code);
+      setPair(code);
+    } catch {
+      setCodeError("That code was not recognised. Check it on the dashboard and try again.");
+    }
+  };
+  const unpair = () => { localStorage.removeItem("kolocall.pair"); setPair(""); setCodeInput(""); };
 
   const goOnline = async () => {
     const ctx = new AudioContext(); ctxRef.current = ctx; await ctx.resume();
@@ -262,17 +285,36 @@ export default function CallPage() {
   );
 
   if (stage === "STANDBY") {
+    if (pair === null) return null; // reading the saved code
+    if (!pair) {
+      return withAudio(
+        <main className={`${shell} items-center justify-center text-center`}>
+          <LogoMark className="mb-6 h-20 w-20" />
+          <h1 className="text-2xl font-bold">Pair this phone</h1>
+          <p className="mt-2 max-w-xs text-sm text-slate-600">
+            This phone plays the customer. Enter the 6-character pairing code shown on your KoloCall dashboard, or open the link from the dashboard.
+          </p>
+          <form onSubmit={connectCode} className="mt-8 w-full space-y-3">
+            <input value={codeInput} onChange={(e) => setCodeInput(e.target.value.toUpperCase().slice(0, 6))} placeholder="ABC234" autoCapitalize="characters" autoComplete="off" aria-label="Pairing code"
+              className="num h-14 w-full rounded-2xl border border-line bg-white text-center text-2xl tracking-[.4em] outline-none focus:ring-2 focus:ring-navy-700" />
+            {codeError && <p className="text-sm text-navy-800" role="alert">{codeError}</p>}
+            <button disabled={codeInput.length < 6} className="h-14 w-full rounded-2xl bg-lime-400 text-base font-semibold text-ink disabled:opacity-50">Pair phone</button>
+          </form>
+        </main>
+      );
+    }
     return withAudio(
       <main className={`${shell} relative items-center justify-center text-center`}>
         {Link}
         <LogoMark className="mb-6 h-20 w-20" />
         <h1 className="text-2xl font-bold">KoloCall Receiver</h1>
         <p className="mt-2 max-w-xs text-sm text-slate-600">
-          This phone plays the customer. Go online, then press <b className="text-ink">Call Now</b> on the dashboard.
+          Paired with code <b className="num text-ink">{pair}</b>. Go online, then press <b className="text-ink">Call now</b> on the dashboard.
         </p>
         <button onClick={goOnline} className="mt-8 h-14 w-full rounded-2xl bg-lime-400 text-base font-semibold text-ink active:scale-[.98]">
           Go online &amp; enable ringtone
         </button>
+        <button onClick={unpair} className="mt-4 text-xs text-slate-600 underline">Use a different code</button>
       </main>
     );
   }

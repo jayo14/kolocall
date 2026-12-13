@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, BadgeCheck, Gauge, LayoutDashboard, MessageCircle, Mic, PhoneCall, ReceiptText, RotateCcw, ShieldCheck, Wifi, WifiOff, Zap } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, BadgeCheck, Check, Copy, Gauge, LayoutDashboard, LogOut, MessageCircle, Mic, PhoneCall, Plus, ReceiptText, RotateCcw, ShieldCheck, Smartphone, Trash2, Wifi, WifiOff, Zap } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { StatusBadge } from "@/components/status-badge";
 import { VerdictPill } from "@/components/verdict-pill";
 import { WhatsAppSettlementCard } from "@/components/whatsapp-settlement-card";
 import { Button } from "@/components/ui/button";
 import { Slider, SliderRange, SliderThumb, SliderTrack } from "@/components/ui/slider";
-import { api, inr, wsUrl, type Invoice, type Policy, type PolicyTrace, type Settlement } from "@/lib/api";
+import { api, inr, session, wsUrl, type Invoice, type InvoiceInput, type Policy, type PolicyTrace, type Settlement } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
 import { speakWithBrowser } from "@/lib/voice";
 
@@ -44,7 +45,13 @@ type Tab = "overview" | "ledger" | "call";
 
 export default function Dashboard() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [policy, setPolicy] = useState<Policy>({ business_name: "Okapi Creative Studio", min_deposit_pct: 50, max_extension_days: 5 });
+  const router = useRouter();
+  const [authed, setAuthed] = useState(false);
+  const [pairCode, setPairCode] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [policy, setPolicy] = useState<Policy>({ business_name: "", min_deposit_pct: 50, max_extension_days: 5 });
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState({ customer_name: "", customer_phone: "", item_description: "", amount_ngn: "", days_overdue: "0" });
   const [call, setCall] = useState<CallInfo | null>(null);
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [bars, setBars] = useState<number[]>(IDLE_BARS);
@@ -69,8 +76,8 @@ export default function Dashboard() {
   const push = useCallback((item: DistributiveOmit<FeedItem, "id">) => setFeed((f) => [...f, { ...item, id: ++idRef.current } as FeedItem]), []);
 
   const loadState = useCallback(async () => {
-    const s = await api<{ invoices: Invoice[]; policy: Policy }>("/state");
-    setInvoices(s.invoices); setPolicy(s.policy);
+    const s = await api<{ invoices: Invoice[]; policy: Policy; pair_code: string }>("/state");
+    setInvoices(s.invoices); setPolicy(s.policy); setPairCode(s.pair_code);
   }, []);
 
   const loadSettlement = useCallback(async (invoice_id: string) => {
@@ -87,9 +94,10 @@ export default function Dashboard() {
       case "call_escalated": setCall((c) => (c ? { ...c, status: "ESCALATED" } : c)); notify("Escalation: the AI handed this to you."); break;
       case "call_declined": case "call_ended": setCall((c) => (c && c.call_id === p.call_id && c.status !== "PROMISED" && c.status !== "ESCALATED" ? { ...c, status: p.status } : c)); break;
       case "invoice_update":
-        setInvoices((list) => list.map((i) => (i.id === p.invoice.id ? p.invoice : i)));
+        setInvoices((list) => (list.some((i) => i.id === p.invoice.id) ? list.map((i) => (i.id === p.invoice.id ? p.invoice : i)) : [...list, p.invoice]));
         setFlash(p.invoice.id); setTimeout(() => setFlash(null), 1400); break;
       case "policy_update": setPolicy((x) => ({ ...x, ...p })); break;
+      case "invoice_removed": setInvoices((list) => list.filter((i) => i.id !== p.invoice_id)); break;
       case "payment_received": notify(`Payment received · ${inr(p.amount_ngn)}`); break;
       case "workspace_reset": setInvoices(p.invoices); setCall(null); setFeed([]); setSettlement(null); break;
       case "agent_state": setAgentState(p.state); break;
@@ -101,11 +109,12 @@ export default function Dashboard() {
         break;
       }
     }
-  });
+  }, authed ? undefined : "");
 
   /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => { loadState().catch(() => notify("Backend unreachable. Start it on :8000")); api<Record<string, string>>("/health").then(setHealth).catch(() => {}); }, [loadState]);
-  useEffect(() => { if (link === "live") loadState().catch(() => {}); }, [link, loadState]);
+  useEffect(() => { if (session.get()) setAuthed(true); else router.replace("/login"); }, [router]);
+  useEffect(() => { if (!authed) return; loadState().catch(() => notify("Backend unreachable. Start it on :8000")); api<Record<string, string>>("/health").then(setHealth).catch(() => {}); }, [authed, loadState]);
+  useEffect(() => { if (authed && link === "live") loadState().catch(() => {}); }, [authed, link, loadState]);
   /* eslint-enable react-hooks/set-state-in-effect */
   useEffect(() => { feedEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [feed]);
   // equalizer settles back to idle
@@ -116,7 +125,21 @@ export default function Dashboard() {
   const commitPolicy = (patch: Partial<Policy>) => api("/policy", { method: "POST", body: JSON.stringify(patch) }).catch((e) => notify(e.message));
   const markPaid = (id: string) => api(`/invoices/${id}/mark-paid`, { method: "POST" }).catch((e) => notify(e.message));
   const resetInvoice = (id: string) => api(`/invoices/${id}/reset`, { method: "POST" }).catch((e) => notify(e.message));
-  const resetAll = () => api("/demo/reset", { method: "POST" }).then(() => notify("Demo workspace reset")).catch((e) => notify(e.message));
+  const resetAll = () => api("/demo/reset", { method: "POST" }).then(() => notify("All invoices set back to overdue")).catch((e) => notify(e.message));
+  const removeInvoice = (inv: Invoice) => { if (window.confirm(`Delete the ${inr(inv.amount_ngn)} invoice for ${inv.customer_name}?`)) api(`/invoices/${inv.id}`, { method: "DELETE" }).catch((e) => notify(e.message)); };
+  const loadSamples = () => api<Invoice[]>("/invoices/sample", { method: "POST" }).then(() => notify("Sample invoices added")).catch((e) => notify(e.message));
+  const logout = () => { session.clear(); router.replace("/login"); };
+  const addInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const body: InvoiceInput = { ...form, amount_ngn: Number(form.amount_ngn), days_overdue: Number(form.days_overdue) || 0 };
+    try {
+      await api("/invoices", { method: "POST", body: JSON.stringify(body) });
+      setForm({ customer_name: "", customer_phone: "", item_description: "", amount_ngn: "", days_overdue: "0" });
+      setAdding(false); notify("Invoice added"); setTab("ledger");
+    } catch (err) { notify((err as Error).message); }
+  };
+  const receiverLink = typeof window === "undefined" ? "" : `${window.location.origin}/call?code=${pairCode}`;
+  const copyLink = async () => { try { await navigator.clipboard.writeText(receiverLink); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { notify(receiverLink); } };
 
   // ------------------------------------------------------------ fail-safe (Shift+D)
   const stepFailSafe = useCallback(async () => {
@@ -124,8 +147,10 @@ export default function Dashboard() {
     if (step >= lines.length) return notify("Script finished. Press R to reset, or switch scenario.");
     let ws = botWs.current;
     if (!ws || ws.readyState > 1) {
-      await api("/invoices/inv_001/reset", { method: "POST" }).catch(() => {});
-      const c = await api<{ call_id: string; join_token: string }>("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: "inv_001" }) }).catch((e) => { notify(e.message); return null; });
+      const target = invoices.find((i) => i.status === "OVERDUE") ?? invoices.find((i) => i.status !== "RINGING" && i.status !== "NEGOTIATING");
+      if (!target) return notify("Add an invoice first, then use the fail-safe.");
+      if (target.status !== "OVERDUE") await api(`/invoices/${target.id}/reset`, { method: "POST" }).catch(() => {});
+      const c = await api<{ call_id: string; join_token: string }>("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: target.id }) }).catch((e) => { notify(e.message); return null; });
       if (!c) return;
       ws = new WebSocket(wsUrl(`/ws/call/${c.call_id}`, { jt: c.join_token }));
       botWs.current = ws;
@@ -135,7 +160,7 @@ export default function Dashboard() {
     }
     ws.send(JSON.stringify({ type: "text", text: lines[step] }));
     setStep((s) => s + 1);
-  }, [script, step]);
+  }, [script, step, invoices]);
 
   const closeFailSafe = useCallback(() => { botWs.current?.close(); botWs.current = null; window.speechSynthesis?.cancel(); setFailSafe(false); setStep(0); }, []);
 
@@ -173,23 +198,27 @@ export default function Dashboard() {
         <Button size="sm" variant="outline" onClick={() => { loadSettlement(inv.id); setTab("call"); }}><MessageCircle className="h-3.5 w-3.5" /> Card</Button>
         <Button size="sm" variant="outline" onClick={() => markPaid(inv.id)} title="Simulated Paystack webhook"><BadgeCheck className="h-3.5 w-3.5" /> Mark paid</Button></>}
       {(inv.status === "ESCALATED" || inv.status === "PAID") && <Button size="sm" variant="ghost" onClick={() => resetInvoice(inv.id)}><RotateCcw className="h-3.5 w-3.5" /> Reset</Button>}
+      {inv.status !== "RINGING" && inv.status !== "NEGOTIATING" && <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => removeInvoice(inv)} aria-label={`Delete invoice for ${inv.customer_name}`}><Trash2 className="h-3.5 w-3.5" /></Button>}
       {(inv.status === "RINGING" || inv.status === "NEGOTIATING") && <span className="text-xs text-slate-600">in call…</span>}
     </div>
   );
   const show = (t: Tab) => (tab === t ? "" : "hidden lg:block");
+
+  if (!authed) return null;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <header className="flex h-16 shrink-0 items-center justify-between border-b border-line bg-background px-4 lg:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Logo markClassName="h-9 w-9" />
-          <span className="hidden truncate border-l border-line pl-3 text-xs text-slate-600 md:inline">Command center · {policy.business_name}</span>
+          <span className="hidden truncate border-l border-line pl-3 text-sm font-medium md:inline">{policy.business_name || "Your business"}</span>
         </div>
         <div className="flex items-center gap-2 text-xs text-slate-600 lg:gap-3">
           {health && <span className="hidden items-center gap-1 xl:flex" title={`STT: ${health.stt}\nBrain: ${health.brain}\nTTS: ${health.tts}`}><Gauge className="h-3.5 w-3.5" /> {health.brain.startsWith("groq") ? "Groq live" : "Offline brain"}</span>}
           <span className="flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5">{link === "live" ? <Wifi className="h-3.5 w-3.5 text-lime-700" /> : <WifiOff className="h-3.5 w-3.5 text-navy-700" />}<span className="hidden sm:inline">{link === "live" ? "Realtime live" : "Reconnecting…"}</span></span>
-          <Button variant="outline" size="sm" onClick={resetAll} aria-label="Reset demo workspace"><RotateCcw className="h-3.5 w-3.5" /><span className="hidden sm:inline"> Reset demo</span></Button>
+          <Button variant="outline" size="sm" onClick={() => { if (window.confirm("Set every invoice back to overdue? Promises and escalations will be cleared.")) resetAll(); }} aria-label="Set all invoices back to overdue" title="Set all invoices back to overdue"><RotateCcw className="h-3.5 w-3.5" /><span className="hidden sm:inline"> Reset all</span></Button>
           <Button variant={failSafe ? "destructive" : "ghost"} size="sm" onClick={() => (failSafe ? closeFailSafe() : setFailSafe(true))} title="Shift + D" aria-label="Toggle fail-safe"><Zap className="h-3.5 w-3.5" /><span className="hidden sm:inline">{failSafe ? "Fail-safe ON" : "Fail-safe"}</span></Button>
+          <Button variant="ghost" size="sm" onClick={logout} aria-label="Log out" title="Log out"><LogOut className="h-3.5 w-3.5" /></Button>
         </div>
       </header>
 
@@ -239,13 +268,55 @@ export default function Dashboard() {
               </div>
               {invoices[0] && <p className="num mt-5 rounded-2xl bg-navy-50 px-4 py-3 text-[11px] text-slate-700">e.g. on {inr(invoices[0].amount_ngn)}: minimum deposit {inr(invoices[0].amount_ngn * policy.min_deposit_pct / 100)}, balance due within {policy.max_extension_days} days.</p>}
             </section>
+
+            <section className="flex flex-wrap items-center gap-4 rounded-3xl border border-line bg-surface p-5 shadow-sm shadow-navy-900/5" aria-label="Customer phone pairing">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-lime-100 text-lime-800"><Smartphone className="h-5 w-5" /></span>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-display text-lg font-semibold">Customer phone</h2>
+                <p className="text-xs text-slate-600">Open this link on a phone that plays the customer, or enter the code there. Calls ring only on phones paired with your account.</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="num rounded-xl bg-navy-50 px-4 py-2.5 text-lg font-semibold tracking-[.25em]">{pairCode || "······"}</span>
+                <Button variant="outline" size="sm" onClick={copyLink} disabled={!pairCode}>{copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copied ? "Copied" : "Copy link"}</Button>
+              </div>
+            </section>
           </section>
 
           <section className={show("ledger")} aria-label="Overdue invoices">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
               <h2 className="font-display text-xl font-semibold">Overdue invoices</h2>
-              <span className="text-[11px] text-slate-600">{queue.length ? `Queue: ${queue.map((q) => q.customer_name).join(" → ")}` : "Queue empty"}</span>
+              <div className="flex items-center gap-3">
+                <span className="hidden text-[11px] text-slate-600 sm:inline">{queue.length ? `Queue: ${queue.map((q) => q.customer_name).join(" → ")}` : ""}</span>
+                <Button size="sm" onClick={() => setAdding((a) => !a)}><Plus className="h-3.5 w-3.5" /> {adding ? "Close" : "Add invoice"}</Button>
+              </div>
             </div>
+
+            {adding && (
+              <form onSubmit={addInvoice} className="slide-in mb-4 grid gap-3 rounded-3xl border border-line bg-surface p-5 shadow-sm shadow-navy-900/5 sm:grid-cols-2">
+                {([["customer_name", "Customer name", "Chinedu Okafor", "text"], ["customer_phone", "Customer phone", "0801 234 5678", "tel"], ["item_description", "What is the invoice for?", "Logo design + brand identity", "text"], ["amount_ngn", "Amount owed (₦)", "45000", "number"]] as const).map(([k, label, ph, type]) => (
+                  <label key={k} className={k === "item_description" ? "sm:col-span-2" : ""}>
+                    <span className="mb-1 block text-xs font-medium">{label}</span>
+                    <input required type={type} min={type === "number" ? 1 : undefined} inputMode={type === "number" ? "numeric" : undefined} value={form[k]} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} placeholder={ph}
+                      className="h-11 w-full rounded-xl border border-line bg-white px-3 text-sm outline-none focus:border-navy-700 focus:ring-2 focus:ring-navy-700/20" />
+                  </label>
+                ))}
+                <label>
+                  <span className="mb-1 block text-xs font-medium">Days overdue</span>
+                  <input type="number" min={0} inputMode="numeric" value={form.days_overdue} onChange={(e) => setForm((f) => ({ ...f, days_overdue: e.target.value }))}
+                    className="h-11 w-full rounded-xl border border-line bg-white px-3 text-sm outline-none focus:border-navy-700 focus:ring-2 focus:ring-navy-700/20" />
+                </label>
+                <div className="flex items-end justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button><Button type="submit">Save invoice</Button></div>
+              </form>
+            )}
+
+            {!invoices.length && !adding && (
+              <div className="rounded-3xl border border-dashed border-navy-300 bg-white/60 p-8 text-center">
+                <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-lime-100 text-lime-800"><ReceiptText className="h-6 w-6" /></span>
+                <h3 className="font-display text-xl font-semibold">Add your first invoice</h3>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-slate-700">Enter a customer who owes you money and KoloCall will call them. Or load a few sample invoices to see how it works first.</p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add invoice</Button><Button variant="outline" onClick={loadSamples}>Load sample invoices</Button></div>
+              </div>
+            )}
 
             {/* cards: phones and small tablets */}
             <ul className="space-y-3 md:hidden">
@@ -262,7 +333,6 @@ export default function Dashboard() {
                   {inv.status === "PROMISED" && <div className="num mt-3 rounded-xl bg-lime-50 px-3 py-2 text-[11px] text-lime-800">{inr(inv.agreed_deposit_ngn)} deposit · balance by {inv.promised_balance_date}</div>}
                 </li>
               ))}
-              {!invoices.length && <li className="rounded-3xl border border-dashed border-line p-8 text-center text-sm text-slate-600">Loading ledger…</li>}
             </ul>
 
             {/* table: md and up */}
@@ -283,7 +353,6 @@ export default function Dashboard() {
                       <td className="px-5 py-3.5">{actions(inv)}</td>
                     </tr>
                   ))}
-                  {!invoices.length && <tr><td colSpan={5} className="p-8 text-center text-slate-600">Loading ledger…</td></tr>}
                 </tbody>
               </table>
             </div>

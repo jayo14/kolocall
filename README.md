@@ -14,10 +14,18 @@ Freelancers and campus vendors lose cash to *"I go send am tomorrow"*. Chasing o
 | "I go only pay 10k, delivery delayed" | `ESCALATED (22.2%)` | Agent declines politely, flags you |
 | "10k abeg" ×3 | `BLOCKED` ×3, then auto-escalate | Never concedes the floor |
 
+## Accounts and data
+
+Merchants sign up at `/signup` (business name, email, password, collection rules) and log in at `/login`. Each account has its own workspace: its own invoices, guardrails, calls and realtime events, and nobody can read another merchant's data. New accounts start empty; add invoices by hand or load four sample ones.
+
+- **Storage:** accounts and invoices live in Supabase Postgres. Run `supabase/accounts.sql` once in the Supabase SQL editor. If Supabase is not configured or the tables are missing, the backend logs a warning and falls back to in-memory storage (data is lost on restart); `GET /health` shows which one is active under `storage`.
+- **Sessions:** the backend issues a signed 14-day token on signup/login (passwords are scrypt-hashed). Set `SESSION_SECRET` in `backend/.env` to control the signing key.
+- **Customer phone:** open `/call?code=XXXXXX` (the dashboard shows the code and a copy-link button) or type the code on `/call`. A phone only hears calls from the account it is paired with. Calls, transcripts and audio are never stored.
+
 ## Architecture
 
 ```
-/dashboard (desktop)  <== authenticated WS /ws/events (+ redacted Supabase mirror) ==>  /call (phone)
+/dashboard (signed-in merchant)  <== per-merchant WS /ws/events (+ redacted Supabase mirror) ==>  /call (phone paired by code)
         │ REST                                                          │ WS /ws/call/{id}
         ▼                                                               ▼
               FastAPI: Whisper STT → gpt-oss-120b → POLICY VALIDATOR → ElevenLabs TTS

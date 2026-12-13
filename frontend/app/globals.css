@@ -5,29 +5,30 @@
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
   --font-display: var(--font-fraunces), Georgia, serif;
 
-  /* KoloCall palette: orange (action) + violet (intelligence) + lime (success) on warm paper */
-  --color-background: #fff8f0;
-  --color-foreground: #1b1030;
+  /* KoloCall palette: lime + navy. Flat colour only, no gradients. */
+  --color-background: #f6f8fc;
+  --color-foreground: #0b1f4b;
   --color-surface: #ffffff;
-  --color-ink: #1b1030;
-  --color-line: #efe3d3;
-  --color-muted-foreground: #6b6280;
-  --color-ring: #f97316;
-  --color-crimson-400: #fb7185;
-  --color-crimson-500: #e11d48;
-  --color-crimson-600: #be123c;
+  --color-ink: #0b1f4b;
+  --color-line: #dbe3f0;
+  --color-muted-foreground: #53648a;
+  --color-ring: #1e3a8a;
+  --color-navy-50: #eef2fa;
+  --color-navy-100: #dde5f4;
+  --color-navy-200: #bccae8;
+  --color-navy-300: #8fa5d3;
+  --color-navy-500: #3d5a9e;
+  --color-navy-700: #1e3a8a;
+  --color-navy-800: #12295f;
+  --color-navy-900: #0b1f4b;
 }
 
-:root { --background: #fff8f0; --foreground: #1b1030; }
+:root { --background: #f6f8fc; --foreground: #0b1f4b; }
 
-html, body { background: #fff8f0; }
+html, body { background: #f6f8fc; }
 body {
   color: var(--foreground);
   font-family: var(--font-sans);
-  background-image:
-    radial-gradient(56rem 28rem at 90% -10%, rgba(249,115,22,.13), transparent 60%),
-    radial-gradient(40rem 28rem at -10% 110%, rgba(124,58,237,.08), transparent 60%);
-  background-attachment: fixed;
 }
 
 .font-display { font-family: var(--font-display); letter-spacing: -.02em; }
@@ -35,9 +36,9 @@ body {
 
 .ring-pulse { animation: ringPulse 1.6s infinite; }
 @keyframes ringPulse {
-  0% { box-shadow: 0 0 0 0 rgba(249,115,22,.55), 0 0 0 0 rgba(249,115,22,.3); }
-  70% { box-shadow: 0 0 0 28px rgba(249,115,22,0), 0 0 0 56px rgba(249,115,22,0); }
-  100% { box-shadow: 0 0 0 0 rgba(249,115,22,0); }
+  0% { box-shadow: 0 0 0 0 rgba(163,230,53,.55), 0 0 0 0 rgba(163,230,53,.3); }
+  70% { box-shadow: 0 0 0 28px rgba(163,230,53,0), 0 0 0 56px rgba(163,230,53,0); }
+  100% { box-shadow: 0 0 0 0 rgba(163,230,53,0); }
 }
 
 .phone-shake { animation: shake 1.6s infinite; }
@@ -48,12 +49,12 @@ body {
 }
 
 .eq-bar { transition: height 90ms ease-out; }
-.glass-panel { background: rgba(255,255,255,.8); backdrop-filter: blur(12px); border: 1px solid #efe3d3; }
+.glass-panel { background: #ffffff; border: 1px solid #dbe3f0; }
 
 @keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .slide-in { animation: slideIn .28s ease-out both; }
 
-@keyframes flash { 0% { background: rgba(249,115,22,.28); } 100% { background: transparent; } }
+@keyframes flash { 0% { background: rgba(163,230,53,.28); } 100% { background: transparent; } }
 .row-flash { animation: flash 1.4s ease-out; }
 
 @media (prefers-reduced-motion: reduce) {

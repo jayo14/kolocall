@@ -12,7 +12,7 @@ const Button = React.forwardRef<
     <button
       ref={ref}
       className={cn(
-        "relative inline-flex items-center justify-center gap-1.5 rounded-xl font-medium text-ink ring-offset-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+        "relative inline-flex items-center justify-center gap-1.5 rounded-xl font-medium text-ink ring-offset-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-lime-400 focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
         {
           "h-11 px-6 text-sm": size === "default",
           "h-9 px-3 text-xs": size === "sm",
@@ -20,11 +20,11 @@ const Button = React.forwardRef<
           "h-10 w-10": size === "icon",
         },
         {
-          "bg-orange-500 text-ink shadow-sm shadow-orange-500/30 hover:bg-orange-400": variant === "default",
-          "bg-crimson-500 text-white hover:bg-crimson-600": variant === "destructive",
-          "border border-line bg-white hover:bg-orange-50": variant === "outline",
-          "bg-violet-100 text-violet-900 hover:bg-violet-200": variant === "secondary",
-          "hover:bg-orange-100": variant === "ghost",
+          "bg-lime-400 text-ink shadow-sm shadow-lime-500/30 hover:bg-lime-300": variant === "default",
+          "bg-navy-800 text-white hover:bg-navy-900": variant === "destructive",
+          "border border-line bg-white hover:bg-navy-50": variant === "outline",
+          "bg-navy-100 text-navy-900 hover:bg-navy-200": variant === "secondary",
+          "hover:bg-lime-100": variant === "ghost",
           "text-slate-600 underline-offset-4 hover:underline": variant === "link",
         },
         className

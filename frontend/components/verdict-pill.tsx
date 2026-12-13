@@ -2,8 +2,8 @@ import { cn } from "@/lib/utils";
 
 const STYLE: Record<string, string> = {
   PASS: "border-lime-600/40 bg-lime-100 text-lime-800",
-  BLOCKED: "border-orange-300 bg-orange-100 text-orange-800",
-  ESCALATED: "border-rose-300 bg-rose-100 text-rose-800",
+  BLOCKED: "border-lime-300 bg-lime-100 text-navy-800",
+  ESCALATED: "border-navy-800 bg-navy-800 text-white",
 };
 const LABEL: Record<string, string> = { PASS: "POLICY PASS", BLOCKED: "POLICY BLOCKED", ESCALATED: "ESCALATED" };
 

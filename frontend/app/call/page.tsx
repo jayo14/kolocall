@@ -256,7 +256,7 @@ export default function CallPage() {
   const shell = "mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pb-8 pt-10";
   const Link = (
     <div className="absolute right-4 top-4 flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-slate-600">
-      {link === "live" ? <Wifi className="h-3 w-3 text-orange-700" /> : <WifiOff className="h-3 w-3 text-amber-700" />}
+      {link === "live" ? <Wifi className="h-3 w-3 text-navy-700" /> : <WifiOff className="h-3 w-3 text-navy-700" />}
       {link === "live" ? "Connected" : link === "connecting" ? "Connecting" : "Offline"}
     </div>
   );
@@ -270,7 +270,7 @@ export default function CallPage() {
         <p className="mt-2 max-w-xs text-sm text-slate-600">
           This phone plays the customer. Go online, then press <b className="text-ink">Call Now</b> on the dashboard.
         </p>
-        <button onClick={goOnline} className="mt-8 h-14 w-full rounded-2xl bg-orange-500 text-base font-semibold text-ink active:scale-[.98]">
+        <button onClick={goOnline} className="mt-8 h-14 w-full rounded-2xl bg-lime-400 text-base font-semibold text-ink active:scale-[.98]">
           Go online &amp; enable ringtone
         </button>
       </main>
@@ -282,9 +282,9 @@ export default function CallPage() {
       <main className={`${shell} relative items-center justify-center text-center`}>
         {Link}
         <div className="relative mb-8 flex h-28 w-28 items-center justify-center">
-          <span className="absolute inset-0 animate-ping rounded-full bg-orange-500/10" />
-          <span className="absolute inset-3 rounded-full border border-orange-500/30" />
-          <Phone className="h-9 w-9 text-orange-700" />
+          <span className="absolute inset-0 animate-ping rounded-full bg-lime-400/10" />
+          <span className="absolute inset-3 rounded-full border border-lime-400/30" />
+          <Phone className="h-9 w-9 text-navy-700" />
         </div>
         <h1 className="text-xl font-semibold">Waiting for a call…</h1>
         <p className="mt-2 text-sm text-slate-600">{notice ?? "Press Call Now on the dashboard."}</p>
@@ -294,29 +294,29 @@ export default function CallPage() {
 
   if (stage === "INCOMING") {
     return withAudio(
-      <main className={`${shell} relative items-center justify-between text-center`} style={{ background: "radial-gradient(circle at 50% 28%, #ffd9b0, #fff8f0 68%)" }}>
+      <main className={`${shell} relative items-center justify-between text-center`} style={{ background: "#eef2fa" }}>
         {Link}
         <div className="mt-10">
-          <p className="text-xs uppercase tracking-[.25em] text-orange-700">Incoming call</p>
+          <p className="text-xs uppercase tracking-[.25em] text-navy-700">Incoming call</p>
           <h1 className="mt-3 text-4xl font-bold tracking-tight">KoloCall</h1>
           <p className="mt-1 text-slate-700">• {ring?.business_name} •</p>
         </div>
         <div className="flex flex-col items-center">
-          <div className="ring-pulse flex h-32 w-32 items-center justify-center rounded-full border-2 border-orange-500/50 bg-orange-500/10">
-            <Phone className="phone-shake h-12 w-12 text-orange-700" />
+          <div className="ring-pulse flex h-32 w-32 items-center justify-center rounded-full border-2 border-lime-400/50 bg-lime-400/10">
+            <Phone className="phone-shake h-12 w-12 text-navy-700" />
           </div>
           <div className="glass-panel mt-8 rounded-2xl px-5 py-3 text-left">
             <div className="text-[10px] uppercase tracking-widest text-slate-600">Invoice · {firstName}</div>
-            <div className="num text-xl font-bold text-orange-700">{inr(ring?.amount_ngn)}</div>
+            <div className="num text-xl font-bold text-navy-700">{inr(ring?.amount_ngn)}</div>
             <div className="text-xs text-slate-600">{ring?.item_description}</div>
           </div>
         </div>
         <div className="flex w-full justify-around">
           <button onClick={decline} aria-label="Decline" className="flex flex-col items-center gap-2 text-xs text-slate-600">
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-crimson-500 text-white active:scale-95"><PhoneOff className="h-7 w-7" /></span>Decline
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-navy-800 text-white active:scale-95"><PhoneOff className="h-7 w-7" /></span>Decline
           </button>
           <button onClick={accept} aria-label="Accept" className="flex flex-col items-center gap-2 text-xs text-slate-600">
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-orange-500 text-ink active:scale-95"><Phone className="h-7 w-7" /></span>Accept
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-lime-400 text-ink active:scale-95"><Phone className="h-7 w-7" /></span>Accept
           </button>
         </div>
       </main>
@@ -327,7 +327,7 @@ export default function CallPage() {
     const good = outcome === "PROMISED", esc = outcome === "ESCALATED";
     return withAudio(
       <main className={`${shell} items-center justify-center text-center`}>
-        <div className={`mb-6 flex h-20 w-20 items-center justify-center rounded-full ${good ? "bg-lime-100 text-lime-800" : esc ? "bg-rose-100 text-rose-700" : "bg-slate-200 text-slate-700"}`}>
+        <div className={`mb-6 flex h-20 w-20 items-center justify-center rounded-full ${good ? "bg-lime-100 text-lime-800" : esc ? "bg-navy-800 text-white" : "bg-slate-200 text-slate-700"}`}>
           {good ? <Phone className="h-9 w-9" /> : <PhoneOff className="h-9 w-9" />}
         </div>
         <h2 className="text-2xl font-bold">{good ? "Agreement confirmed" : esc ? "Passed to the merchant" : "Call ended"}</h2>
@@ -349,25 +349,25 @@ export default function CallPage() {
         <LogoMark className="mx-auto mb-3 h-16 w-16" />
         <h2 className="text-lg font-semibold">KoloCall · {ring?.business_name}</h2>
         <div className="num mt-1 text-3xl font-semibold tracking-wider">{fmt(secs)}</div>
-        <div className={`mt-1 text-xs ${agentState === "speaking" ? "text-orange-700" : agentState === "thinking" ? "text-amber-700" : "text-slate-600"}`}>{label}</div>
+        <div className={`mt-1 text-xs ${agentState === "speaking" ? "text-navy-700" : agentState === "thinking" ? "text-navy-700" : "text-slate-600"}`}>{label}</div>
       </header>
 
       <div className="my-5 flex h-20 items-center justify-center gap-[3px]" aria-hidden>
         {bars.map((h, i) => (
-          <span key={i} className={`eq-bar w-[5px] rounded-full ${agentState === "speaking" ? "bg-orange-500" : agentState === "thinking" ? "bg-amber-400" : "bg-violet-500"}`} style={{ height: `${h * 100}%` }} />
+          <span key={i} className={`eq-bar w-[5px] rounded-full ${agentState === "speaking" ? "bg-lime-400" : agentState === "thinking" ? "bg-lime-400" : "bg-navy-500"}`} style={{ height: `${h * 100}%` }} />
         ))}
       </div>
 
       <div ref={scrollRef} className="glass-panel min-h-0 flex-1 space-y-2 overflow-y-auto rounded-2xl p-3" aria-live="polite">
         {bubbles.map((b, i) => (
           <div key={i} className={`slide-in flex ${b.who === "customer" ? "justify-end" : "justify-start"}`}>
-            <p className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug ${b.who === "customer" ? "rounded-br-sm bg-violet-100 text-violet-950" : "rounded-bl-sm bg-orange-100 text-orange-950"}`}>{b.text}</p>
+            <p className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug ${b.who === "customer" ? "rounded-br-sm bg-navy-100 text-navy-900" : "rounded-bl-sm bg-lime-100 text-navy-900"}`}>{b.text}</p>
           </div>
         ))}
         {!bubbles.length && <p className="py-6 text-center text-sm text-slate-600">Connecting…</p>}
       </div>
 
-      {notice && <p className="mt-2 text-center text-xs text-amber-700">{notice}</p>}
+      {notice && <p className="mt-2 text-center text-xs text-navy-700">{notice}</p>}
 
       {showType && (
         <div className="mt-3">
@@ -377,30 +377,30 @@ export default function CallPage() {
             ))}
           </div>
           <form onSubmit={(e) => { e.preventDefault(); sendText(typed); setTyped(""); }} className="flex gap-2">
-            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type what you'd say…" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-500" />
-            <button className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-500 text-ink" aria-label="Send"><Send className="h-4 w-4" /></button>
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type what you'd say…" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-lime-400" />
+            <button className="flex h-11 w-11 items-center justify-center rounded-xl bg-lime-400 text-ink" aria-label="Send"><Send className="h-4 w-4" /></button>
           </form>
         </div>
       )}
 
       <div className="mt-4 grid grid-cols-4 items-center gap-3">
-        <button onClick={() => setMuted((m) => !m)} aria-pressed={muted} className={`flex h-14 flex-col items-center justify-center rounded-2xl border text-[10px] ${muted ? "border-crimson-500/50 bg-rose-100 text-rose-700" : "border-line bg-white text-slate-700"}`}>
+        <button onClick={() => setMuted((m) => !m)} aria-pressed={muted} className={`flex h-14 flex-col items-center justify-center rounded-2xl border text-[10px] ${muted ? "border-navy-800/50 bg-navy-800 text-white" : "border-line bg-white text-slate-700"}`}>
           {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}Mute
         </button>
         <button
           onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); if (!speakingRef.current) { setHolding(true); vadRef.current?.pressToTalk(); } }}
           onPointerUp={() => { setHolding(false); vadRef.current?.releaseToTalk(); }}
           onPointerCancel={() => { setHolding(false); vadRef.current?.releaseToTalk(); }}
-          className={`col-span-2 flex h-14 select-none items-center justify-center gap-2 rounded-2xl text-sm font-semibold ${holding ? "bg-amber-500 text-ink" : "bg-orange-100 text-ink"}`}
+          className={`col-span-2 flex h-14 select-none items-center justify-center gap-2 rounded-2xl text-sm font-semibold ${holding ? "bg-lime-400 text-ink" : "bg-lime-100 text-ink"}`}
           style={{ touchAction: "none" }}
         >
           <Mic className="h-5 w-5" />{holding ? "Release to send" : "Hold to speak"}
         </button>
-        <button onClick={() => setShowType((s) => !s)} aria-pressed={showType} className={`flex h-14 flex-col items-center justify-center rounded-2xl border text-[10px] ${showType ? "border-orange-500/60 bg-orange-100 text-orange-800" : "border-line bg-white text-slate-700"}`}>
+        <button onClick={() => setShowType((s) => !s)} aria-pressed={showType} className={`flex h-14 flex-col items-center justify-center rounded-2xl border text-[10px] ${showType ? "border-lime-400/60 bg-lime-100 text-navy-800" : "border-line bg-white text-slate-700"}`}>
           <Keyboard className="h-5 w-5" />Type
         </button>
       </div>
-      <button onClick={() => finish(null)} className="mx-auto mt-4 flex h-14 w-14 items-center justify-center rounded-full bg-crimson-500 text-white active:scale-95" aria-label="End call"><PhoneOff className="h-6 w-6" /></button>
+      <button onClick={() => finish(null)} className="mx-auto mt-4 flex h-14 w-14 items-center justify-center rounded-full bg-navy-800 text-white active:scale-95" aria-label="End call"><PhoneOff className="h-6 w-6" /></button>
     </main>
   );
 }

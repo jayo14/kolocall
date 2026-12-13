@@ -10,9 +10,9 @@ const badgeVariants = cva("inline-flex items-center rounded-full border px-2.5 p
       destructive: "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
       outline: "text-foreground",
       success: "border-lime-600/30 bg-lime-100 text-lime-800",
-      warning: "border-orange-500/30 bg-orange-100 text-orange-800",
-      error: "border-crimson-500/30 bg-rose-100 text-rose-800",
-      info: "border-violet-500/30 bg-violet-100 text-violet-800",
+      warning: "border-lime-400/30 bg-lime-100 text-navy-800",
+      error: "border-navy-800/30 bg-navy-800 text-white",
+      info: "border-navy-500/30 bg-navy-100 text-navy-800",
     },
   },
   defaultVariants: {

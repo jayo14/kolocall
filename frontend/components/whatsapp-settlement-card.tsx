@@ -39,7 +39,7 @@ export function WhatsAppSettlementCard({ s, onClose }: { s: Settlement; onClose?
       </div>
       <div className="mt-3 flex gap-2">
         <Button variant="outline" size="sm" onClick={copy} className="flex-1">{copied ? <CheckCircle2 className="h-4 w-4 text-lime-800" /> : <Copy className="h-4 w-4" />}{copied ? "Copied" : "Copy"}</Button>
-        <Button size="sm" onClick={open} className="flex-1 bg-orange-500 text-ink hover:bg-orange-400"><MessageCircle className="h-4 w-4" /> Open WhatsApp</Button>
+        <Button size="sm" onClick={open} className="flex-1 bg-lime-400 text-ink hover:bg-lime-300"><MessageCircle className="h-4 w-4" /> Open WhatsApp</Button>
       </div>
     </section>
   );

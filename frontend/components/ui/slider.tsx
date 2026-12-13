@@ -40,7 +40,7 @@ const SliderRange = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SliderPrimitive.Range
     ref={ref}
-    className={cn("h-full bg-orange-500", className)}
+    className={cn("absolute h-full bg-orange-500", className)}
     {...props}
   />
 ));
@@ -53,7 +53,7 @@ const SliderThumb = React.forwardRef<
   <SliderPrimitive.Thumb
     ref={ref}
     className={cn(
-      "relative h-5 w-5 rounded-full border-2 border-white bg-orange-500 shadow ring-offset-background ring-8 ring-orange-500/15 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+      "block h-5 w-5 rounded-full border-2 border-white bg-orange-500 shadow-md ring-4 ring-orange-500/20 transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
       className
     )}
     {...props}

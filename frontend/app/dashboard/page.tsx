@@ -234,7 +234,7 @@ export default function Dashboard() {
                       onValueChange={(v) => setPolicy((p) => ({ ...p, [key]: v[0] }))}
                       onValueCommit={(v) => commitPolicy({ [key]: v[0] })}>
                       <SliderTrack className={tone === "violet" ? "bg-violet-100" : ""}><SliderRange className={tone === "violet" ? "bg-violet-600" : ""} /></SliderTrack>
-                      <SliderThumb className={tone === "violet" ? "bg-violet-600 ring-violet-600/15" : ""} />
+                      <SliderThumb className={tone === "violet" ? "bg-violet-600 ring-violet-600/20" : ""} />
                     </Slider>
                   </div>
                 ))}

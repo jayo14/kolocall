@@ -2,12 +2,12 @@ import { cn } from "@/lib/utils";
 import type { InvoiceStatus } from "@/lib/api";
 
 const STYLE: Record<InvoiceStatus, string> = {
-  OVERDUE: "border-slate-500/40 bg-slate-500/10 text-slate-300",
-  RINGING: "border-sky-500/40 bg-sky-500/10 text-sky-300 animate-pulse",
-  NEGOTIATING: "border-amber-500/40 bg-amber-500/15 text-amber-400",
-  PROMISED: "border-emerald-500/40 bg-emerald-500/15 text-emerald-400",
-  ESCALATED: "border-crimson-500/40 bg-crimson-500/15 text-crimson-400",
-  PAID: "border-emerald-400/60 bg-emerald-400/20 text-emerald-300",
+  OVERDUE: "border-slate-300 bg-slate-100 text-slate-700",
+  RINGING: "border-violet-300 bg-violet-100 text-violet-800 animate-pulse",
+  NEGOTIATING: "border-orange-300 bg-orange-100 text-orange-800",
+  PROMISED: "border-lime-600/40 bg-lime-100 text-lime-800",
+  ESCALATED: "border-rose-300 bg-rose-100 text-rose-800",
+  PAID: "border-lime-700/50 bg-lime-200 text-lime-900",
 };
 
 export function StatusBadge({ status }: { status: InvoiceStatus }) {

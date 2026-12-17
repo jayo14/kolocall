@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, MessageCircle, Mic, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { session } from "@/lib/api";
+import { startDemo } from "@/lib/api";
 
 const STEPS = [
   { icon: SlidersHorizontal, title: "Set your rules", body: "Pick a minimum deposit and a maximum extension. They are frozen when each call starts.", tone: "bg-lime-100 text-navy-700" },
@@ -23,6 +24,16 @@ export default function Home() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setSignedIn(!!session.get()); }, []);
   const start = signedIn ? "/dashboard" : "/signup";
+  const handleDemo = async () => {
+    try {
+      const d = await startDemo();
+      session.set(d.token);
+      if (d.pair_code) localStorage.setItem("kolocall.pair", d.pair_code);
+      window.location.href = "/dashboard?demo=1";
+    } catch (e) {
+      alert("Demo unavailable. Try signing up instead.");
+    }
+  };
   return (
     <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
       <nav className="flex items-center justify-between py-6">
@@ -47,6 +58,7 @@ export default function Home() {
           <div className="mt-9 flex flex-wrap gap-3">
             <Link href={start} className="inline-flex items-center gap-2 rounded-full bg-lime-400 px-7 py-4 font-semibold text-ink shadow-lg shadow-lime-500/30 transition hover:-translate-y-0.5 hover:bg-lime-300">{signedIn ? "Open your dashboard" : "Create a free account"} <ArrowRight className="h-4 w-4" /></Link>
             <Link href="#how" className="rounded-full border border-line bg-white px-7 py-4 font-medium transition hover:-translate-y-0.5">How it works</Link>
+            <button onClick={handleDemo} className="rounded-full border border-line bg-white px-7 py-4 font-medium transition hover:-translate-y-0.5">Try Live Demo (No Signup)</button>
           </div>
         </div>
 

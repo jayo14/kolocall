@@ -103,7 +103,7 @@ export async function api<T = unknown>(path: string, init?: RequestInit): Promis
       ...(init?.headers || {}),
     },
   });
-  if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup")) {
+  if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup") && !path.startsWith("/auth/demo")) {
     session.clear();
     window.location.href = "/login"; // eslint-disable-line @next/next/no-location-assign-relative-destination
   }
@@ -117,6 +117,12 @@ export async function api<T = unknown>(path: string, init?: RequestInit): Promis
     throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
   }
   return res.json() as Promise<T>;
+}
+
+export async function startDemo() {
+  return api<{ token: string; merchant: Merchant; pair_code: string; invoices_seeded: number }>("/auth/demo", {
+    method: "POST",
+  });
 }
 
 export const inr = (n: number | null | undefined) => `₦${Math.round(n ?? 0).toLocaleString("en-NG")}`;

@@ -28,19 +28,26 @@ _WORD_AMOUNT = re.compile(r"\b(" + "|".join(sorted(_WORD_NUMS, key=len, reverse=
 
 
 def extract_amounts(text: str) -> list[float]:
-    """Every naira amount (>= 1,000) the customer actually said, in order."""
+    """Every naira amount the customer actually said, in order.
+
+    Plain numbers without a currency tag are only accepted when >= 1,000
+    (so "5 days" or "2" are not misparsed as naira). Amounts explicitly
+    tagged with ₦ / NGN / naira / k / thousand are always accepted.
+    """
     t = text.lower()
     candidates: list[float] = []
     for m in _AMOUNT.finditer(t):
         raw, suffix = m.group(1), (m.group(2) or "").lower()
         after = t[m.end():m.end() + 8]
-        if suffix == "" and re.match(r"\s*(days?|day|am|pm|%|percent)", after):
+        has_currency_tag = bool(m.group(0).strip().startswith(("₦", "n"))) or suffix in ("k", "thousand", "naira")
+        if suffix == "" and not has_currency_tag and re.match(r"\s*(days?|day|am|pm|%|percent)", after):
             continue  # "5 days", "10 am"
         value = float(raw.replace(",", ""))
         if suffix in ("k", "thousand"):
             value *= 1000
-        if value >= 1000:
-            candidates.append(value)
+        if not has_currency_tag and value < 1000:
+            continue
+        candidates.append(value)
     for m in _WORD_AMOUNT.finditer(t):
         candidates.append(_WORD_NUMS[m.group(1).lower()] * 1000.0)
     return candidates

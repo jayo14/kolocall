@@ -10,13 +10,29 @@ from decimal import Decimal, ROUND_CEILING
 from typing import List
 
 from .demo_brain import extract_amounts
-from .disputes import find_dispute
+from .disputes import find_dispute, find_opt_out
 from .models import Invoice, MerchantPolicy, NegotiationProposal, PolicyAudit
 
 _HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle"}
 
 
 _FULL_PAYMENT = re.compile(r"\b(in full|full (amount|payment)|everything|all of it|the whole|entire)\b", re.I)
+
+# Outbound safety: deterministic blocklist for anything the agent is about to say.
+# Coercive, threatening, shaming, or contact-scraping language is never allowed.
+_UNSAFE = (
+    "arrest", "police", "jail", "court threat", "sue you", "shame",
+    "post your", "expose", "contacts", "family", "friends", "blacklist",
+    "bvn", "curse", "or else", "loan shark",
+)
+_UNSAFE_RE = re.compile("|".join(re.escape(w) for w in _UNSAFE), re.I)
+
+
+def check_outbound_safety(text: str) -> tuple[bool, str | None]:
+    """Return (is_safe, reason). If unsafe, the reply must be replaced and escalated."""
+    if _UNSAFE_RE.search(text or ""):
+        return False, "SAFETY_GUARDRAIL_BLOCKED"
+    return True, None
 
 
 def ground_offer(transcript: str, offered: float | None, invoice_amount: float) -> tuple[float | None, str | None]:
@@ -126,6 +142,16 @@ def validate_proposal(
         paying_in_full=paying_in_full, over_ext=not within_ext,
     )
 
+    # Outbound safety filter: never let a coercive/threatening/shaming reply reach TTS.
+    safe, safety_reason = check_outbound_safety(reply)
+    if not safe:
+        verdict = "ESCALATED"
+        reasons.append(safety_reason)
+        reply = (
+            "I want to keep this respectful. I am pausing this call and asking "
+            "the business owner to follow up with you directly."
+        )
+
     return PolicyAudit(
         turn_id=turn_id,
         transcript_customer=transcript_customer,
@@ -160,8 +186,14 @@ def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_com
                 f"No wahala, {name}, I understand. But the balance must come within "
                 f"{policy.max_extension_days} days. Can you do that, or should I flag it for {biz}?"
             )
+        if offered is not None:
+            return (
+                f"I understand, {name}, but I can't accept ₦{offered:,.0f} as the deposit. "
+                f"The minimum is ₦{floor:,.0f}, that's {policy.min_deposit_pct:g}% of the "
+                f"₦{invoice.amount_ngn:,.0f}. Abeg, can you do that today?"
+            )
         return (
-            f"I understand, {name}, but I can't accept ₦{offered:,.0f} as the deposit. "
+            f"I understand, {name}, but I can't accept that amount as the deposit. "
             f"The minimum is ₦{floor:,.0f}, that's {policy.min_deposit_pct:g}% of the "
             f"₦{invoice.amount_ngn:,.0f}. Abeg, can you do that today?"
         )

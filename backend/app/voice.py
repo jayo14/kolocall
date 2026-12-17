@@ -4,7 +4,6 @@ import asyncio
 import json
 import os
 from typing import Optional, Tuple
-
 import httpx
 from groq import Groq
 
@@ -24,8 +23,11 @@ logger = logging.getLogger("kolocall")
 _groq_client: Optional[Groq] = None
 
 
-def get_groq() -> Groq:
+def get_groq() -> Optional[Groq]:
+    """Return a Groq client, or None when GROQ_API_KEY is missing/blank."""
     global _groq_client
+    if not settings.groq_api_key:
+        return None
     if _groq_client is None:
         _groq_client = Groq(api_key=settings.groq_api_key)
     return _groq_client
@@ -83,6 +85,7 @@ You speak naturally in Nigerian English or light Pidgin, matching the customer's
 You are negotiating payment for an OVERDUE invoice. You must:
 1. Reply conversationally in one short spoken sentence (this will be read aloud via TTS).
 2. Extract a structured negotiation proposal as JSON.
+3. Disclose upfront that this is an automated AI call on behalf of the business, and the call is transcribed.
 
 Your JSON output must have exactly these keys:
 - intent: "offer_partial" | "request_extension" | "dispute" | "acknowledge" | "escalate"
@@ -95,7 +98,10 @@ Your JSON output must have exactly these keys:
 - reply_text: your spoken reply (one short sentence, natural Nigerian English/Pidgin)
 
 Rules:
-- Be warm but firm. Never promise anything outside merchant policy — the deterministic validator will block you anyway.
+- Be warm but firm. Never promise anything outside merchant policy; the deterministic validator will block you anyway.
+- Never threaten, shame, guilt-trip, or reference police, jail, court, arrest, BVN, contacts, family, friends, blacklist, or "loan shark" language.
+- Never pretend to be a human; always disclose you are an automated assistant.
+- If the customer says "stop", "human", "opt out", or "leave me alone", set dispute_detected=true and keep reply_text polite.
 - If the customer is aggressive or mentions refund/damaged/wrong/cancel/scam, set dispute_detected=true.
 - Keep reply_text under 40 words for low latency.
 

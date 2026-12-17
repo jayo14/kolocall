@@ -46,7 +46,7 @@ app.add_middleware(
 
 MAX_BLOCKED_TURNS = 3  # after this many rejected offers the agent hands over to the merchant
 MAX_STALLED_TURNS = 8  # ...or after this many turns without any binding commitment
-PAYMENT_LINK = "https://paystack.com/pay/kolocall-demo"  # simulated: no live Paystack in MVP scope
+PAYMENT_LINK = "https://kolocall.demo/pay"  # simulated demo stub: no live Paystack in MVP scope
 
 
 def _pub(inv: Invoice) -> dict:
@@ -441,9 +441,10 @@ async def _speak(ws: WebSocket, text: str, **extra) -> None:
 def _greeting(inv: Invoice, policy) -> str:
     name = inv.customer_name.split()[-1] if inv.customer_name.lower().startswith("sister") else inv.customer_name.split()[0]
     return (
-        f"Hello {name}, good day! This is KoloCall, an automated assistant calling for {policy.business_name}. "
-        f"This call is transcribed so your payment plan can be recorded. "
-        f"Abeg, your ₦{inv.amount_ngn:,.0f} invoice for {inv.item_description.lower()} is {inv.days_overdue} days overdue. "
+        f"Hello {name}, good day! This is KoloCall, an automated AI assistant calling for {policy.business_name}. "
+        f"This call is transcribed so your payment plan can be recorded. You can say \"stop\" or \"human\" at any time "
+        f"to end the call and speak directly with the business. "
+        f"Your ₦{inv.amount_ngn:,.0f} invoice for {inv.item_description.lower()} is {inv.days_overdue} days overdue. "
         f"How much can you pay today, and when can you clear the balance?"
     )
 

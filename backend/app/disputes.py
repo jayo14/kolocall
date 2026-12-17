@@ -65,3 +65,17 @@ def find_dispute(text: str, keywords: Iterable[str] = ()) -> Optional[str]:
                     continue
                 return trig
     return None
+
+
+# Opt-out / human-handoff detection for responsible collections (FR-3.3).
+_OPT_OUT = (
+    "stop calling", "do not call", "don't call me", "dont call me",
+    "opt out", "leave me alone", "human", "real person",
+    "speak to manager", "talk to manager", "owner",
+)
+_OPT_OUT_RE = re.compile("|".join(re.escape(p) for p in _OPT_OUT), re.I)
+
+
+def find_opt_out(text: str) -> bool:
+    """Return True if the customer asks to stop being called or speak to a human."""
+    return bool(_OPT_OUT_RE.search(text or ""))

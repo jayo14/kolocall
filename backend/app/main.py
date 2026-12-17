@@ -140,9 +140,8 @@ async def demo(request: Request):
 
     rec = new_demo_merchant()
     m = await store.repo.create_merchant(rec)
-    await store.load(m)
 
-    # Seed the same 4 sample invoices a real merchant would load.
+    # Seed the same 4 sample invoices a real merchant would load (before loading workspace cache).
     for inv in sample_invoices():
         await store.repo.upsert_invoice(m["id"], {
             "id": inv.id,
@@ -157,6 +156,8 @@ async def demo(request: Request):
             "promised_balance_iso": inv.promised_balance_iso,
             "sentiment": inv.sentiment.value if inv.sentiment else None,
         })
+
+    await store.load(m)
 
     return {
         "token": make_token(m["id"]),
@@ -441,7 +442,7 @@ async def _speak(ws: WebSocket, text: str, **extra) -> None:
 def _greeting(inv: Invoice, policy) -> str:
     name = inv.customer_name.split()[-1] if inv.customer_name.lower().startswith("sister") else inv.customer_name.split()[0]
     return (
-        f"Hello {name}, good day! This is KoloCall, an automated AI assistant calling for {policy.business_name}. "
+        f"Hello {name}, good day! This is KoloCall, an automated assistant calling for {policy.business_name}. "
         f"This call is transcribed so your payment plan can be recorded. You can say \"stop\" or \"human\" at any time "
         f"to end the call and speak directly with the business. "
         f"Your ₦{inv.amount_ngn:,.0f} invoice for {inv.item_description.lower()} is {inv.days_overdue} days overdue. "

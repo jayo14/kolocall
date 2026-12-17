@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2, Mic } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { api, session, type Merchant } from "@/lib/api";
 import { startDemo } from "@/lib/api";

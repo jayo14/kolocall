@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, BadgeCheck, Check, Copy, Gauge, LayoutDashboard, LogOut, MessageCircle, Mic, PhoneCall, Plus, ReceiptText, RotateCcw, ShieldCheck, Smartphone, Trash2, Wifi, WifiOff, Zap } from "lucide-react";
+import { AlertTriangle, BadgeCheck, Check, Copy, Gauge, LayoutDashboard, LogOut, MessageCircle, Mic, PhoneCall, PhoneOff, Plus, ReceiptText, RotateCcw, ShieldCheck, Smartphone, Trash2, Wifi, WifiOff, Zap } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { StatusBadge } from "@/components/status-badge";
 import { VerdictPill } from "@/components/verdict-pill";
@@ -284,7 +284,7 @@ export default function Dashboard() {
                 <ol className="text-xs text-lime-900/80 leading-relaxed space-y-1 list-disc pl-5">
                   <li>Tap <b>Go online & enable ringtone</b> in the phone panel below</li>
                   <li>Click <b>Call now</b> on Chinedu (₦45,000) on the Ledger tab</li>
-                  <li>Speak or tap a Pidgin reply: <i>"Omo, money never complete o, I fit drop 25,000 today then balance on Friday."</i></li>
+                  <li>Speak or tap a Pidgin reply: <i>“Omo, money never complete o, I fit drop 25,000 today then balance on Friday.”</i></li>
                 </ol>
                 <p className="mt-2 text-[10px] text-slate-600">Only one receiver listens at a time — unmount the simulator to ring a physical phone.</p>
               </div>

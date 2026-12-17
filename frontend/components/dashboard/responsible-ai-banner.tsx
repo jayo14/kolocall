@@ -31,7 +31,7 @@ export function ResponsibleAIBanner({ compact = false }: { compact?: boolean }) 
           </li>
           <li className="flex items-start gap-2">
             <span className="mt-0.5 shrink-0 text-lime-600">✓</span>
-            AI disclosed upfront — say "stop" or "human" anytime to end the call and speak with the business directly.
+            AI disclosed upfront — say “stop” or “human” anytime to end the call and speak with the business directly.
           </li>
           <li className="flex items-start gap-2">
             <span className="mt-0.5 shrink-0 text-lime-600">✓</span>

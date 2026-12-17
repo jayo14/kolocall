@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MicOff, Mic, PhoneOff, Phone, Wifi, WifiOff } from "lucide-react";
+import { Mic, PhoneOff } from "lucide-react";
 
 interface EmbeddedPhoneProps {
   code: string;

@@ -92,3 +92,18 @@ class Throttle:
 
 
 login_throttle = Throttle()
+demo_throttle = Throttle(limit=12, window=600)  # max 12 demo workspaces per IP per 10 minutes
+
+
+def new_demo_merchant() -> dict:
+    """Create an isolated demo merchant record (no PII, no real credentials)."""
+    return {
+        "id": f"demo_{secrets.token_hex(8)}",
+        "email": f"demo-{secrets.token_hex(4)}@kolocall.local",
+        "password_hash": hash_password(secrets.token_urlsafe(32)),
+        "business_name": "Okapi Creative Studio (Demo)",
+        "min_deposit_pct": 50,
+        "max_extension_days": 5,
+        "pair_code": new_pair_code(),
+        "created_at": None,  # repo layer fills default now()
+    }

@@ -12,8 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError
 from starlette.requests import HTTPConnection
 
-from .accounts import (EMAIL_RE, hash_password, login_throttle, make_token, new_merchant_id, new_pair_code,
-                       read_token, verify_password)
+from .accounts import (EMAIL_RE, hash_password, login_throttle, demo_throttle, make_token, new_merchant_id,
+                       new_pair_code, new_demo_merchant, read_token, verify_password)
 from .config import settings
 from .events import hub
 from .models import CallSession, Invoice, InvoiceStatus
@@ -128,6 +128,42 @@ async def login(req: LoginRequest, request: Request):
         raise HTTPException(401, "Wrong email or password")
     login_throttle.clear(key)
     return {"token": make_token(m["id"]), "merchant": _owner(m)}
+
+
+@app.post("/auth/demo")
+async def demo(request: Request):
+    """Zero-friction judge/demo sandbox: creates an isolated demo workspace with seeded invoices."""
+    client_ip = request.client.host if request.client else "unknown"
+    if demo_throttle.blocked(client_ip):
+        raise HTTPException(429, "Demo limit reached. Try again in a few minutes.")
+    demo_throttle.fail(client_ip)
+
+    rec = new_demo_merchant()
+    m = await store.repo.create_merchant(rec)
+    await store.load(m)
+
+    # Seed the same 4 sample invoices a real merchant would load.
+    for inv in sample_invoices():
+        await store.repo.upsert_invoice(m["id"], {
+            "id": inv.id,
+            "customer_name": inv.customer_name,
+            "customer_phone": inv.customer_phone,
+            "item_description": inv.item_description,
+            "amount_ngn": inv.amount_ngn,
+            "days_overdue": inv.days_overdue,
+            "status": inv.status.value,
+            "agreed_deposit_ngn": inv.agreed_deposit_ngn,
+            "promised_balance_date": inv.promised_balance_date,
+            "promised_balance_iso": inv.promised_balance_iso,
+            "sentiment": inv.sentiment.value if inv.sentiment else None,
+        })
+
+    return {
+        "token": make_token(m["id"]),
+        "merchant": _owner(m),
+        "pair_code": m["pair_code"],
+        "invoices_seeded": 4,
+    }
 
 
 @app.get("/auth/me")

@@ -6,9 +6,17 @@
 
 ## Remediation status
 
-**"Do now" set: done.** S-1 (shared API token on all REST and WebSocket routes, CORS restricted, `/health` public), S-2 and L-5 (128-bit call ids, HMAC join token, one socket per call), S-6 (validated, size-capped WebSocket frames), S-8 (binds to `127.0.0.1`), L-1 (grounding check: an amount the LLM reports must appear in the customer's words), L-3 (no reset during a live call), L-6 (audio format sniffed from magic bytes), E-2 (broadcast tasks retained), S-10 (security headers), and the HTTPS/`wss` path (same-origin `/backend` proxy). S-3/S-4 are mitigated: `/ws/events` needs the token and the join token is stripped from Supabase payloads. The Supabase channel itself still needs `private: true` with RLS (Phase 1 remainder). 
+**"Do now" set: done.** S-1 (per-merchant HMAC bearer tokens on REST + WebSocket), S-2 and L-5 (128-bit call ids, HMAC join token, one socket per call), S-6 (validated, size-capped WebSocket frames), S-8 (binds to `127.0.0.1` in code — audit doc noted `0.0.0.0` discrepancy), L-1 (grounding check via `ground_offer()` in `validate_proposal` + unit tests), L-3 (no reset during live call), L-6 (audio format sniffed from magic bytes), E-2 (broadcast tasks retained), S-10 (security headers), HTTPS/`wss` path (same-origin `/backend` proxy + `NEXT_PUBLIC_BACKEND_URL` direct WS). S-3/S-4 mitigated: `/ws/events` needs token and join token stripped from Supabase payloads.
 
-**Phase 1 remainder + Phase 2: done.** S-3/S-4 (the Supabase mirror is now an allow-listed, PII-free projection, and the UI uses the authenticated socket only, which also closes L-11), L-2 (word-boundary, fuzzy, negation-aware dispute matching), L-4 (policy frozen per call), L-7 (exact kobo comparisons), L-8 (Africa/Lagos dates with an absolute ISO date stored), L-9 (model free text is never spoken), L-10 (escalate after 3 blocked or 8 stalled turns, never overriding a valid deal), S-7 (untrusted-speech rules in the prompt, plus grounding), S-11 (AI + transcription disclosure in the greeting). Still open: Phase 3 (persistence, async clients, per-stage latency, module split), Phase 4 (CI, committed e2e, dead-code cleanup, generated types) and Phase 5 (retention/consent policy, real payment links).
+**Fix #1 (judge sandbox):** `POST /auth/demo` creates an isolated demo workspace with 4 seeded invoices, rate-limited to 12/IP/10min. Embedded phone drawer in `/dashboard` for one-click demo. Demo buttons on `/`, `/login`, `/signup`.
+
+**Fix #2 (anti-loan-shark):** `check_outbound_safety()` blocks threatening/shaming/contact-scraping language before TTS, forces `ESCALATED`. Opt-out detection (`"stop"`, `"human"`, etc.) ends call and escalates. `_build_reply` `₦None` bug fixed. `demo_brain.extract_amounts` handles `₦500`/`500 naira` without misparsing `"5 days"`. `get_groq()` returns `None` when no API key. `PAYMENT_LINK` is a clearly-labeled demo stub (`https://kolocall.demo/pay/{id}`). `API_TOKEN` references removed from env examples and README (auth is per-merchant HMAC bearer + pair codes + join tokens).
+
+**Fix #3 (deployment):** `backend/Dockerfile`, `render.yaml`, `frontend/vercel.json`. `X-Frame-Options: SAMEORIGIN` for embedded phone iframe. `wsUrl()` targets `NEXT_PUBLIC_BACKEND_URL` directly (`wss://` in production). `CORS_ORIGINS` strips whitespace/trailing slashes. Startup logs warnings if secrets missing or storage falls back to memory. `supabase_broadcast` logs failures.
+
+**Fix #4 (README + tests):** README rewritten with 60-second judge guide, responsible collections guardrails table, live links placeholders, full credits. 112 backend tests pass (including demo endpoint, safety filter, opt-out, extract_amounts, ground_offer). Frontend `tsc --noEmit` and `eslint` clean; `pnpm build` succeeds.
+
+**Still open:** Supabase channel `private: true` with RLS on `realtime.messages`; CI; committed e2e; generated types; retention/consent policy; real payment links.
 
 ## 0. Executive summary
 

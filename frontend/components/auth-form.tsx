@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { api, session, type Merchant } from "@/lib/api";
+import { startDemo } from "@/lib/api";
 
 const field = "h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] outline-none placeholder:text-slate-500 focus:border-navy-700 focus:ring-2 focus:ring-navy-700/20";
 
@@ -48,6 +49,17 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     }
   };
 
+  const handleDemo = async () => {
+    try {
+      const d = await startDemo();
+      session.set(d.token);
+      if (d.pair_code) localStorage.setItem("kolocall.pair", d.pair_code);
+      router.replace("/dashboard?demo=1");
+    } catch (e) {
+      setError("Demo unavailable. Try signing up instead.");
+    }
+  };
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-10">
       <Link href="/" className="mb-8 self-start"><Logo /></Link>
@@ -77,6 +89,9 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <p className="mt-6 text-center text-sm text-slate-700">
         {signup ? <>Already have an account? <Link href="/login" className="font-semibold text-navy-700 underline">Log in</Link></> : <>New to KoloCall? <Link href="/signup" className="font-semibold text-navy-700 underline">Create an account</Link></>}
       </p>
+      <button onClick={handleDemo} className="mt-4 flex items-center justify-center gap-2 rounded-full border border-line bg-white px-6 py-3 text-sm font-medium transition hover:bg-navy-50">
+        <Mic className="h-3.5 w-3.5" /> Try Live Demo (No Signup)
+      </button>
     </div>
   );
 }

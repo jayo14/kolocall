@@ -7,6 +7,8 @@ import { Logo } from "@/components/logo";
 import { StatusBadge } from "@/components/status-badge";
 import { VerdictPill } from "@/components/verdict-pill";
 import { WhatsAppSettlementCard } from "@/components/whatsapp-settlement-card";
+import { EmbeddedPhone } from "@/components/call/embedded-phone";
+import { ResponsibleAIBanner } from "@/components/dashboard/responsible-ai-banner";
 import { Button } from "@/components/ui/button";
 import { Slider, SliderRange, SliderThumb, SliderTrack } from "@/components/ui/slider";
 import { api, inr, session, wsUrl, type Invoice, type InvoiceInput, type Policy, type PolicyTrace, type Settlement } from "@/lib/api";
@@ -64,6 +66,8 @@ export default function Dashboard() {
   const [step, setStep] = useState(0);
   const [health, setHealth] = useState<Record<string, string> | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
+  const [demoMode, setDemoMode] = useState(false);
+  const [embeddedPhoneActive, setEmbeddedPhoneActive] = useState(false);
 
   const idRef = useRef(0);
   const callRef = useRef<CallInfo | null>(null);
@@ -113,6 +117,11 @@ export default function Dashboard() {
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => { if (session.get()) setAuthed(true); else router.replace("/login"); }, [router]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setDemoMode(params.get("demo") === "1");
+    setEmbeddedPhoneActive(params.get("demo") === "1"); // default embedded phone ON for judges
+  }, []);
   useEffect(() => { if (!authed) return; loadState().catch(() => notify("Backend unreachable. Start it on :8000")); api<Record<string, string>>("/health").then(setHealth).catch(() => {}); }, [authed, loadState]);
   useEffect(() => { if (authed && link === "live") loadState().catch(() => {}); }, [authed, link, loadState]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -268,6 +277,18 @@ export default function Dashboard() {
               </div>
               {invoices[0] && <p className="num mt-5 rounded-2xl bg-navy-50 px-4 py-3 text-[11px] text-slate-700">e.g. on {inr(invoices[0].amount_ngn)}: minimum deposit {inr(invoices[0].amount_ngn * policy.min_deposit_pct / 100)}, balance due within {policy.max_extension_days} days.</p>}
             </section>
+            <ResponsibleAIBanner />
+            {demoMode && (
+              <div className="rounded-3xl border border-lime-500/40 bg-lime-50 p-4 shadow-sm shadow-navy-900/5" role="status">
+                <h3 className="font-display text-sm font-semibold text-lime-800 mb-2">Judge guidance · 60-second demo</h3>
+                <ol className="text-xs text-lime-900/80 leading-relaxed space-y-1 list-disc pl-5">
+                  <li>Tap <b>Go online & enable ringtone</b> in the phone panel below</li>
+                  <li>Click <b>Call now</b> on Chinedu (₦45,000) on the Ledger tab</li>
+                  <li>Speak or tap a Pidgin reply: <i>"Omo, money never complete o, I fit drop 25,000 today then balance on Friday."</i></li>
+                </ol>
+                <p className="mt-2 text-[10px] text-slate-600">Only one receiver listens at a time — unmount the simulator to ring a physical phone.</p>
+              </div>
+            )}
 
             <section className="flex flex-wrap items-center gap-4 rounded-3xl border border-line bg-surface p-5 shadow-sm shadow-navy-900/5" aria-label="Customer phone pairing">
               <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-lime-100 text-lime-800"><Smartphone className="h-5 w-5" /></span>
@@ -279,6 +300,14 @@ export default function Dashboard() {
                 <span className="num rounded-xl bg-navy-50 px-4 py-2.5 text-lg font-semibold tracking-[.25em]">{pairCode || "······"}</span>
                 <Button variant="outline" size="sm" onClick={copyLink} disabled={!pairCode}>{copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copied ? "Copied" : "Copy link"}</Button>
               </div>
+              <button
+                onClick={() => setEmbeddedPhoneActive((a) => !a)}
+                className={`ml-3 flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 text-sm font-medium transition hover:bg-navy-50 ${embeddedPhoneActive ? "bg-navy-100 text-navy-700 border-navy-700" : ""}`}
+              >
+                {embeddedPhoneActive ? <PhoneOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                {embeddedPhoneActive ? "Pair Real Phone" : "Embedded Phone"}
+              </button>
+              {embeddedPhoneActive && pairCode && <EmbeddedPhone code={pairCode} />}
             </section>
           </section>
 

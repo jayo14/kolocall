@@ -6,6 +6,7 @@ import { LogoMark } from "@/components/logo";
 import { api, inr, wsUrl } from "@/lib/api";
 import { useRealtime } from "@/lib/realtime";
 import { createVad, speakWithBrowser } from "@/lib/voice";
+import { ResponsibleAIBanner } from "@/components/dashboard/responsible-ai-banner";
 
 type Stage = "STANDBY" | "IDLE" | "INCOMING" | "ACTIVE" | "ENDED";
 interface Ring { join_token: string; call_id: string; customer_name: string; amount_ngn: number; item_description: string; business_name: string }
@@ -33,6 +34,7 @@ export default function CallPage() {
   const [pair, setPair] = useState<string | null>(null); // "" = checked, none saved
   const [codeInput, setCodeInput] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [embedded, setEmbedded] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -51,8 +53,12 @@ export default function CallPage() {
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("code");
-    setPair((fromUrl || localStorage.getItem("kolocall.pair") || "").toUpperCase());
+    const search = new URLSearchParams(window.location.search);
+    const embedded = search.get("embedded") === "1";
+    // When embedded in the dashboard, always prefer ?code= over localStorage.
+    setEmbedded(embedded);
+    const fromUrl = search.get("code") || (embedded ? "" : localStorage.getItem("kolocall.pair") || "");
+    setPair((fromUrl || "").toUpperCase());
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
   useEffect(() => { stageRef.current = stage; }, [stage]);
@@ -276,7 +282,9 @@ export default function CallPage() {
   const firstName = ring?.customer_name ?? "Customer";
 
   // ================================================================ screens
-  const shell = "mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pb-8 pt-10";
+  const shell = embedded
+    ? "flex min-h-dvh w-full flex-col px-4 pb-6 pt-2"
+    : "mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pb-8 pt-10";
   const Link = (
     <div className="absolute right-4 top-4 flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-slate-600">
       {link === "live" ? <Wifi className="h-3 w-3 text-navy-700" /> : <WifiOff className="h-3 w-3 text-navy-700" />}
@@ -330,6 +338,7 @@ export default function CallPage() {
         </div>
         <h1 className="text-xl font-semibold">Waiting for a call…</h1>
         <p className="mt-2 text-sm text-slate-600">{notice ?? "Press Call Now on the dashboard."}</p>
+        <ResponsibleAIBanner compact />
       </main>
     );
   }
@@ -378,6 +387,7 @@ export default function CallPage() {
         </p>
         <p className="num mt-6 text-sm text-slate-600">{fmt(secs)}</p>
         <button onClick={() => setStage("IDLE")} className="mt-6 h-12 w-full rounded-2xl border border-line text-sm">Done</button>
+        <ResponsibleAIBanner compact />
       </main>
     );
   }

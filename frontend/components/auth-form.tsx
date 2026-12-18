@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, Mic, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { Logo } from "@/components/logo";
 import { api, session, startDemo, type Merchant } from "@/lib/api";
 
@@ -47,9 +48,12 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         body: JSON.stringify(body),
       });
       session.set(r.token);
+      toast.success(signup ? "Workspace created" : "Welcome back");
       router.replace("/dashboard");
     } catch (err) {
-      setError((err as Error).message);
+      const message = (err as Error).message;
+      setError(message);
+      toast.error(message);
       setBusy(false);
     }
   };
@@ -61,9 +65,12 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       const d = await startDemo();
       session.set(d.token);
       if (d.pair_code) localStorage.setItem("kolocall.pair", d.pair_code);
+      toast.success("Demo workspace ready");
       router.replace("/dashboard?demo=1");
     } catch {
-      setError("Demo unavailable. Try signing up instead.");
+      const message = "Demo unavailable. Try signing up instead.";
+      setError(message);
+      toast.error(message);
       setBusy(false);
     }
   };

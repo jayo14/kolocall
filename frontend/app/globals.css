@@ -102,6 +102,26 @@ html, body {
   overflow-wrap: break-word;
   word-break: break-word;
 }
+
+/* Mechanism cards: horizontal scroll on small screens */
+.ar-sideways__row {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding-bottom: 24px;
+  margin-bottom: -24px;
+}
+.ar-sideways__row::-webkit-scrollbar {
+  display: none;
+}
+.ar-panel {
+  flex: none;
+  scroll-snap-align: start;
+  min-width: 0;
+  width: min(100%, 300px);
+}
 @media (max-width: 767px) {
   .hero__grid {
     display: grid !important;
@@ -114,16 +134,11 @@ html, body {
     margin-inline: 0 !important;
   }
   .ar-sideways__row {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) !important;
-    width: 100% !important;
     padding-inline: var(--gut, 20px) !important;
   }
   .ar-panel, .ar-plate {
-    width: 100% !important;
     min-width: 0 !important;
-    max-width: 100% !important;
-    overflow: hidden !important;
+    overflow: visible !important;
   }
 }
 .kc-hero__art {

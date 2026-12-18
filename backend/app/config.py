@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     session_secret: str = ""  # signs login sessions; falls back to a hash of the Supabase key, else random per process
     use_supabase_db: bool = True  # store accounts + invoices in Supabase when it is reachable
     call_secret: str = ""  # HMAC key for per-call join tokens; random per process if empty
-    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,https://kolocall.vercel.app"
     max_audio_bytes: int = 2_000_000
     max_turns_per_call: int = 30
 

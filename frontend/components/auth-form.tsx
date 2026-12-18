@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, Mic, ShieldCheck } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2, Mic, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/logo";
 import { api, session, startDemo, type Merchant } from "@/lib/api";
@@ -26,6 +26,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [business, setBusiness] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [deposit, setDeposit] = useState("50");
   const [extension, setExtension] = useState("5");
   const [error, setError] = useState<string | null>(null);

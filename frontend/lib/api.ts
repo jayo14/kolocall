@@ -75,13 +75,23 @@ export const session = {
 };
 
 /**
- * Backend base URL. Defaults to the same-origin `/backend` proxy (see next.config.ts), so a phone
- * on HTTPS (needed for the microphone) never makes mixed-content or cross-origin calls and the
- * backend can stay bound to localhost. Set NEXT_PUBLIC_BACKEND_URL to talk to it directly.
+ * Backend base URL for REST calls. Always resolves to the same-origin /backend
+ * proxy (see next.config.ts rewrites), so REST fetch() calls never hit a
+ * cross-origin endpoint and avoid CORS preflight failures entirely.
+ */
+export function apiUrl(): string {
+  if (typeof window !== "undefined") return "/backend";
+  return "http://127.0.0.1:8000";
+}
+
+/**
+ * Backend base URL for WebSocket connections. Browsers can't set headers on
+ * sockets, so the login token rides in the query. Set NEXT_PUBLIC_BACKEND_URL
+ * to talk to it directly in production; otherwise defaults to localhost.
  */
 export function backendUrl(): string {
-  if (process.env.NEXT_PUBLIC_BACKEND_URL) return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/$/, "");
-  if (typeof window !== "undefined") return `${window.location.origin}/backend`;
+  if (process.env.NEXT_PUBLIC_BACKEND_URL) return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/+$/, "");
+  if (typeof window !== "undefined") return window.location.origin;
   return "http://127.0.0.1:8000";
 }
 
@@ -95,7 +105,7 @@ export function wsUrl(path: string, params: Record<string, string> = {}): string
 }
 
 export async function api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${backendUrl()}${path}`, {
+  const res = await fetch(`${apiUrl()}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",

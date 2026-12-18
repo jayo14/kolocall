@@ -79,7 +79,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <div className="min-h-dvh bg-background">
       <div className="mx-auto grid min-h-dvh w-full max-w-6xl items-center gap-10 px-5 py-10 sm:px-8 lg:grid-cols-12">
-        <div className="lg:col-span-5">
+        <div className="lg:col-span-5 hidden lg:block">
           <a href="/" className="inline-flex rounded-lg">
             <Logo />
           </a>

@@ -174,6 +174,11 @@ async def me(wk: Workspace = Depends(current_ws)):
 
 
 # --------------------------------------------------------------------------- health / state
+@app.api_route("/", methods=["GET", "HEAD"])
+async def root():
+    return {"status": "ok", "service": "kolocall-backend"}
+
+
 @app.get("/health")
 async def health():
     return {

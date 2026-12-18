@@ -134,15 +134,25 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 />
               </Field>
               <Field label="Password" hint={signup ? "At least 8 characters." : undefined}>
-                <input
-                  className={field}
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={signup ? 8 : 1}
-                  autoComplete={signup ? "new-password" : "current-password"}
-                />
+                <div className="relative w-full">
+                  <input
+                    className={`${field} pr-12`}
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    minLength={signup ? 8 : 1}
+                    autoComplete={signup ? "new-password" : "current-password"}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-ink transition-colors"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  </button>
+                </div>
               </Field>
 
               {signup && (

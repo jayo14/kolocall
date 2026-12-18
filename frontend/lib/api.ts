@@ -75,23 +75,22 @@ export const session = {
 };
 
 /**
- * Backend base URL for REST calls. Always resolves to the same-origin /backend
- * proxy (see next.config.ts rewrites), so REST fetch() calls never hit a
- * cross-origin endpoint and avoid CORS preflight failures entirely.
+ * Backend base URL for REST calls. Uses NEXT_PUBLIC_BACKEND_URL directly
+ * (no same-origin proxy). Set NEXT_PUBLIC_BACKEND_URL to your deployed
+ * Render/Railway backend; locally defaults to http://127.0.0.1:8000.
  */
 export function apiUrl(): string {
-  if (typeof window !== "undefined") return "/backend";
-  return "http://127.0.0.1:8000";
+  return backendUrl();
 }
 
 /**
- * Backend base URL for WebSocket connections. Browsers can't set headers on
- * sockets, so the login token rides in the query. Set NEXT_PUBLIC_BACKEND_URL
- * to talk to it directly in production; otherwise defaults to localhost.
+ * Backend base URL for REST and WebSocket connections. Browsers can't set
+ * headers on sockets, so the login token rides in the query. Set
+ * NEXT_PUBLIC_BACKEND_URL to talk to it directly in production; otherwise
+ * defaults to http://127.0.0.1:8000 (never to the frontend origin).
  */
 export function backendUrl(): string {
   if (process.env.NEXT_PUBLIC_BACKEND_URL) return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/+$/, "");
-  if (typeof window !== "undefined") return window.location.origin;
   return "http://127.0.0.1:8000";
 }
 

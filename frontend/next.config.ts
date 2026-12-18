@@ -1,13 +1,9 @@
 import type { NextConfig } from "next";
 
-const BACKEND = process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8000";
-
 const nextConfig: NextConfig = {
-  // Same-origin proxy to the FastAPI backend (REST only — WebSockets bypass this
-  // rewrite and connect directly to NEXT_PUBLIC_BACKEND_URL when set for production).
-  async rewrites() {
-    return [{ source: "/backend/:path*", destination: `${BACKEND}/:path*` }];
-  },
+  // No same-origin proxy: REST calls go directly to NEXT_PUBLIC_BACKEND_URL
+  // (see lib/api.ts). Rewrites removed to avoid 404s on Vercel where the
+  // /backend path isn't routed to the Render backend.
   async headers() {
     return [
       {

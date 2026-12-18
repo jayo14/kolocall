@@ -92,6 +92,16 @@ html, body {
 .ar-on .ar-sideways {
   min-height: calc(var(--ar-vh, 100vh) * 2.2) !important;
 }
+
+/* Mechanism heading: prevent text from being cut off */
+.ar-sideways__head {
+  max-width: none;
+  overflow: visible;
+}
+.h-statement {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
 @media (max-width: 767px) {
   .hero__grid {
     display: grid !important;

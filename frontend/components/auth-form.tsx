@@ -106,7 +106,16 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         </div>
 
         <div className="lg:col-span-7 lg:pl-8">
-          <div className="mx-auto w-full max-w-md">
+          <div className="mx-auto w-full max-w-md lg:max-w-none">
+            {signup ? (
+              <h1 className="lg:hidden mb-6 font-display text-2xl font-semibold leading-tight text-ink sm:text-3xl">
+                Create your merchant workspace
+              </h1>
+            ) : (
+              <h1 className="lg:hidden mb-6 font-display text-2xl font-semibold leading-tight text-ink sm:text-3xl">
+                Welcome back
+              </h1>
+            )}
             <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-white p-6 sm:p-8">
               {signup && (
                 <Field label="Business name">

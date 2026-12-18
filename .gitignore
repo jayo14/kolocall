@@ -21,3 +21,7 @@ pnpm-debug.log*
 
 # OS
 .DS_Store
+
+# Frontend
+frontend/.taste-skill/                                                   
+    frontend/shots/   

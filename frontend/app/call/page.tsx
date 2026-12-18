@@ -304,7 +304,7 @@ export default function CallPage() {
           </p>
           <form onSubmit={connectCode} className="mt-8 w-full space-y-3">
             <input value={codeInput} onChange={(e) => setCodeInput(e.target.value.toUpperCase().slice(0, 6))} placeholder="ABC234" autoCapitalize="characters" autoComplete="off" aria-label="Pairing code"
-              className="num h-14 w-full rounded-2xl border border-line bg-white text-center text-2xl tracking-[.4em] outline-none focus:ring-2 focus:ring-navy-700" />
+              className="num h-14 w-full rounded-2xl border border-line bg-white text-center text-2xl tracking-[.4em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900" />
             {codeError && <p className="text-sm text-navy-800" role="alert">{codeError}</p>}
             <button disabled={codeInput.length < 6} className="h-14 w-full rounded-2xl bg-lime-400 text-base font-semibold text-ink disabled:opacity-50">Pair phone</button>
           </form>
@@ -331,9 +331,7 @@ export default function CallPage() {
     return withAudio(
       <main className={`${shell} relative items-center justify-center text-center`}>
         {Link}
-        <div className="relative mb-8 flex h-28 w-28 items-center justify-center">
-          <span className="absolute inset-0 animate-ping rounded-full bg-lime-400/10" />
-          <span className="absolute inset-3 rounded-full border border-lime-400/30" />
+        <div className="relative mb-8 flex h-28 w-28 items-center justify-center rounded-full border-2 border-lime-400 bg-lime-50">
           <Phone className="h-9 w-9 text-navy-700" />
         </div>
         <h1 className="text-xl font-semibold">Waiting for a call…</h1>
@@ -353,7 +351,7 @@ export default function CallPage() {
           <p className="mt-1 text-slate-700">• {ring?.business_name} •</p>
         </div>
         <div className="flex flex-col items-center">
-          <div className="ring-pulse flex h-32 w-32 items-center justify-center rounded-full border-2 border-lime-400/50 bg-lime-400/10">
+          <div className="flex h-32 w-32 items-center justify-center rounded-full border-2 border-lime-400 bg-lime-100">
             <Phone className="phone-shake h-12 w-12 text-navy-700" />
           </div>
           <div className="glass-panel mt-8 rounded-2xl px-5 py-3 text-left">
@@ -429,7 +427,7 @@ export default function CallPage() {
             ))}
           </div>
           <form onSubmit={(e) => { e.preventDefault(); sendText(typed); setTyped(""); }} className="flex gap-2">
-            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type what you'd say…" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-lime-400" />
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type what you'd say…" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900" />
             <button className="flex h-11 w-11 items-center justify-center rounded-xl bg-lime-400 text-ink" aria-label="Send"><Send className="h-4 w-4" /></button>
           </form>
         </div>

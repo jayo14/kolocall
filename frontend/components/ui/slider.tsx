@@ -53,7 +53,7 @@ const SliderThumb = React.forwardRef<
   <SliderPrimitive.Thumb
     ref={ref}
     className={cn(
-      "block h-5 w-5 rounded-full border-2 border-white bg-lime-400 shadow-md ring-4 ring-lime-400/20 transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+      "block h-5 w-5 rounded-full border-2 border-white bg-lime-400 shadow-md ring-4 ring-lime-400/20 transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900",
       className
     )}
     {...props}

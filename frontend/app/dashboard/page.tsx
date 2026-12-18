@@ -219,7 +219,7 @@ export default function Dashboard() {
     <div className="flex h-dvh flex-col overflow-hidden">
       <header className="flex h-16 shrink-0 items-center justify-between border-b border-line bg-background px-4 lg:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <Logo markClassName="h-9 w-9" />
+          <a href="/" className="rounded-lg"><Logo markClassName="h-9 w-9" /></a>
           <span className="hidden truncate border-l border-line pl-3 text-sm font-medium md:inline">{policy.business_name || "Your business"}</span>
         </div>
         <div className="flex items-center gap-2 text-xs text-slate-600 lg:gap-3">
@@ -326,13 +326,13 @@ export default function Dashboard() {
                   <label key={k} className={k === "item_description" ? "sm:col-span-2" : ""}>
                     <span className="mb-1 block text-xs font-medium">{label}</span>
                     <input required type={type} min={type === "number" ? 1 : undefined} inputMode={type === "number" ? "numeric" : undefined} value={form[k]} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} placeholder={ph}
-                      className="h-11 w-full rounded-xl border border-line bg-white px-3 text-sm outline-none focus:border-navy-700 focus:ring-2 focus:ring-navy-700/20" />
+                      className="h-11 w-full rounded-xl border border-line bg-white px-3 text-sm focus:border-navy-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900" />
                   </label>
                 ))}
                 <label>
                   <span className="mb-1 block text-xs font-medium">Days overdue</span>
                   <input type="number" min={0} inputMode="numeric" value={form.days_overdue} onChange={(e) => setForm((f) => ({ ...f, days_overdue: e.target.value }))}
-                    className="h-11 w-full rounded-xl border border-line bg-white px-3 text-sm outline-none focus:border-navy-700 focus:ring-2 focus:ring-navy-700/20" />
+                    className="h-11 w-full rounded-xl border border-line bg-white px-3 text-sm focus:border-navy-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900" />
                 </label>
                 <div className="flex items-end justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button><Button type="submit">Save invoice</Button></div>
               </form>
@@ -452,7 +452,7 @@ export default function Dashboard() {
             className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium ${tab === id ? "text-navy-700" : "text-slate-600"}`}>
             {tab === id && <span className="absolute top-0 h-0.5 w-10 rounded-full bg-lime-400" />}
             <Icon className="h-5 w-5" />{label}
-            {id === "call" && kpi.live > 0 && <span className="absolute right-[30%] top-3 h-2 w-2 animate-pulse rounded-full bg-lime-400" />}
+            {id === "call" && kpi.live > 0 && <span className="absolute right-[30%] top-3 h-2 w-2 rounded-full bg-lime-400" />}
           </button>
         ))}
       </nav>

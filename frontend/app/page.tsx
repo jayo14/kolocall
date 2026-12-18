@@ -1,131 +1,489 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, MessageCircle, Mic, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { Logo } from "@/components/logo";
-import { session } from "@/lib/api";
-import { startDemo } from "@/lib/api";
+import { session, startDemo } from "@/lib/api";
 
-const STEPS = [
-  { icon: SlidersHorizontal, title: "Set your rules", body: "Pick a minimum deposit and a maximum extension. They are frozen when each call starts.", tone: "bg-lime-100 text-navy-700" },
-  { icon: Mic, title: "It makes the call", body: "Speech is transcribed and answered in a warm Nigerian voice. It says up front that it is automated.", tone: "bg-navy-100 text-navy-700" },
-  { icon: MessageCircle, title: "You get the promise", body: "The ledger updates live and a WhatsApp settlement card is ready to send.", tone: "bg-lime-100 text-lime-800" },
+const VERDICT_ROWS = [
+  {
+    spoken: "“I fit drop 25,000 today, balance Friday.”",
+    math: "2,500,000 / 4,500,000 kobo = 55.6%",
+    verdict: "POLICY PASS",
+    outcome: "PROMISED + WhatsApp card",
+  },
+  {
+    spoken: "“I go only pay 10k, delivery delayed.”",
+    math: "22.2% + dispute keyword",
+    verdict: "ESCALATED",
+    outcome: "Declines politely and flags you",
+  },
+  {
+    spoken: "“10k abeg” three times",
+    math: "3 blocked offers (cap = 3)",
+    verdict: "BLOCKED x3",
+    outcome: "Auto-escalates at floor",
+  },
 ];
 
-const VERDICTS = [
-  { said: "“I fit drop 25,000 today, balance on Friday”", pill: "POLICY PASS · 55.6%", style: "bg-lime-100 text-lime-800" },
-  { said: "“I go only pay 10k, delivery delayed”", pill: "ESCALATED · 22.2%", style: "bg-navy-800 text-white" },
-  { said: "“10k abeg”, three times", pill: "BLOCKED × 3", style: "bg-lime-100 text-navy-800" },
+const SAFETY_RULES = [
+  {
+    title: "Outbound safety filter",
+    summary: "Blocks arrest, police, and shaming words before audio plays.",
+    insetLabel: "Blocked terms",
+    insetValue: "arrest · police · jail",
+  },
+  {
+    title: "Upfront AI disclosure",
+    summary: "States immediately that the call is automated.",
+    insetLabel: "Opening line",
+    insetValue: "Automated call notice",
+  },
+  {
+    title: "Instant human opt-out",
+    summary: "Saying stop or human ends the call immediately.",
+    insetLabel: "Opt-out trigger",
+    insetValue: "“human” -> ESCALATED",
+  },
+  {
+    title: "Hard 30-turn cap",
+    summary: "Stops at 30 turns. Audio is never stored.",
+    insetLabel: "Call limits",
+    insetValue: "30 turns · 0 audio saved",
+  },
 ];
 
 export default function Home() {
   const [signedIn, setSignedIn] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setSignedIn(!!session.get()); }, []);
-  const start = signedIn ? "/dashboard" : "/signup";
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSignedIn(Boolean(session.get()));
+  }, []);
+
+  const primaryHref = signedIn ? "/dashboard" : "/signup";
+  const primaryLabel = signedIn ? "Open dashboard" : "Create a free account";
+
   const handleDemo = async () => {
+    setDemoError(null);
+    setDemoBusy(true);
     try {
       const d = await startDemo();
       session.set(d.token);
       if (d.pair_code) localStorage.setItem("kolocall.pair", d.pair_code);
       window.location.href = "/dashboard?demo=1";
-    } catch (e) {
-      alert("Demo unavailable. Try signing up instead.");
+    } catch {
+      setDemoError("Demo backend is waking up. Try again or create a free account.");
+      setDemoBusy(false);
     }
   };
+
   return (
-    <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
-      <nav className="flex items-center justify-between py-6">
-        <Logo />
-        <div className="flex items-center gap-2">
-          {!signedIn && <Link href="/login" className="rounded-full px-4 py-2.5 text-sm font-medium transition hover:bg-white">Log in</Link>}
-          <Link href={start} className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white transition hover:-translate-y-0.5">{signedIn ? "Open dashboard" : "Get started"}</Link>
+    <>
+      <header className="nav">
+        <div className="wrap nav__bar">
+          <a className="skip-link" href="#top">
+            Skip to content
+          </a>
+          <a className="nav__logo" href="#top">
+            <Logo />
+          </a>
+          <nav className="nav__links" aria-label="Main">
+            <div className="nav__item">
+              <a className="nav__link" href="#mechanism">
+                How a call works
+              </a>
+            </div>
+            <div className="nav__item">
+              <a className="nav__link" href="#guardrails">
+                Guardrails
+              </a>
+            </div>
+            <div className="nav__item">
+              <a className="nav__link" href="#safety">
+                Safety
+              </a>
+            </div>
+            <div className="nav__item">
+              <a className="nav__link" href="#pairing">
+                Phone pairing
+              </a>
+            </div>
+          </nav>
+          <div className="nav__actions">
+            {!signedIn && (
+              <a className="nav__link" href="/login">
+                Log in
+              </a>
+            )}
+            <a className="btn btn--primary" href={primaryHref}>
+              {primaryLabel}
+            </a>
+          </div>
+          <button className="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M2 5h14M2 13h14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
         </div>
-      </nav>
+      </header>
 
-      <section className="relative grid items-center gap-12 py-14 lg:grid-cols-[1.1fr_.9fr] lg:py-24">
-        <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-medium text-navy-800">
-            <span className="h-2 w-2 rounded-full bg-lime-400" /> Voice collections agent for Nigeria
-          </span>
-          <h1 className="font-display mt-7 text-5xl font-semibold leading-[1.02] sm:text-7xl">
-            The call that gets you <em className="rounded-2xl bg-lime-300 px-2 [box-decoration-break:clone]">paid</em>, politely.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-700">
-            KoloCall rings overdue customers, talks in natural English or Pidgin, and secures a payment promise. It stays inside the rules you set, and no one can talk it into a bad deal.
-          </p>
-          <div className="mt-9 flex flex-wrap gap-3">
-            <Link href={start} className="inline-flex items-center gap-2 rounded-full bg-lime-400 px-7 py-4 font-semibold text-ink shadow-lg shadow-lime-500/30 transition hover:-translate-y-0.5 hover:bg-lime-300">{signedIn ? "Open your dashboard" : "Create a free account"} <ArrowRight className="h-4 w-4" /></Link>
-            <Link href="#how" className="rounded-full border border-line bg-white px-7 py-4 font-medium transition hover:-translate-y-0.5">How it works</Link>
-            <button onClick={handleDemo} className="rounded-full border border-line bg-white px-7 py-4 font-medium transition hover:-translate-y-0.5">Try Live Demo (No Signup)</button>
+      <main id="top">
+        {/* 1. HERO */}
+        <section
+          className="hero hero--collage hero--peek"
+          data-work-window=""
+          data-enter="still"
+          data-hero-scale="large"
+          data-scene="screen"
+          data-ground="page"
+          aria-labelledby="hero-h"
+        >
+          <div className="wrap">
+            <div className="hero-text grid hero__grid">
+              <div className="hero__text span-6">
+                <h1 id="hero-h">Collect invoices faster</h1>
+                <p className="hero__lead text-[#0b1f4b]">
+                  English and Pidgin voice agent for Nigeria: enforces kobo rules and updates your ledger.
+                </p>
+                <div className="btn-row">
+                  <a className="btn btn--primary" href={primaryHref}>
+                    {primaryLabel}
+                  </a>
+                  <button type="button" className="btn btn--secondary" onClick={handleDemo} disabled={demoBusy}>
+                    {demoBusy ? "Starting demo..." : "Try live demo"}
+                  </button>
+                </div>
+                {demoError && (
+                  <p className="mt-3 text-sm font-medium text-[#0b1f4b]" role="alert">
+                    {demoError}
+                  </p>
+                )}
+                <p className="hero__proof text-[#0b1f4b]">
+                  4 sample invoices ready in <span data-assumed="city">Lagos</span>.
+                </p>
+              </div>
+
+              <div
+                className="hero__art kc-hero__art span-6 start-7"
+                data-scroll="scrub"
+                data-range="exit"
+                role="img"
+                aria-label="KoloCall merchant ledger showing four invoices and a live Pidgin call passing the 50% deposit floor"
+              >
+                <div className="ly-piece ly-piece--main kc-win" data-ui="">
+                  <div className="kc-win__bar">
+                    <span className="font-semibold text-[#0b1f4b]">KoloCall · Merchant Ledger</span>
+                    <span className="num">Floor 50% · Cap 5d</span>
+                  </div>
+                  <div>
+                    <div className="kc-win__row">
+                      <div>
+                        <strong className="block text-[#0b1f4b]">Chinedu Okeke</strong>
+                        <span className="text-xs text-[#0b1f4b]">INV-104 · 3d overdue</span>
+                      </div>
+                      <span className="num font-semibold">₦45,000</span>
+                      <span className="kc-chip kc-chip--pass">PROMISED</span>
+                    </div>
+                    <div className="kc-win__row">
+                      <div>
+                        <strong className="block text-[#0b1f4b]">Sister Bola</strong>
+                        <span className="text-xs text-[#0b1f4b]">INV-105 · 5d overdue</span>
+                      </div>
+                      <span className="num font-semibold">₦60,000</span>
+                      <span className="kc-chip kc-chip--due">OVERDUE</span>
+                    </div>
+                    <div className="kc-win__row">
+                      <div>
+                        <strong className="block text-[#0b1f4b]">Tunde Adeyemi</strong>
+                        <span className="text-xs text-[#0b1f4b]">INV-106 · 9d overdue</span>
+                      </div>
+                      <span className="num font-semibold">₦120,000</span>
+                      <span className="kc-chip kc-chip--esc">ESCALATED</span>
+                    </div>
+                    <div className="kc-win__row">
+                      <div>
+                        <strong className="block text-[#0b1f4b]">Ada Nwosu</strong>
+                        <span className="text-xs text-[#0b1f4b]">INV-107 · 1d overdue</span>
+                      </div>
+                      <span className="num font-semibold">₦25,000</span>
+                      <span className="kc-chip kc-chip--due">OVERDUE</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="ly-piece ly-piece--note d-card" aria-hidden="true">
+                  <div className="d-card__row">
+                    <h5>Chinedu · Live Call</h5>
+                    <span className="kc-chip kc-chip--pass">55.6% PASS</span>
+                  </div>
+                  <p className="mt-2 text-[13px] leading-snug text-[#0b1f4b]">
+                    “Omo, I fit drop 25,000 today, balance on Friday.”
+                  </p>
+                  <p className="mt-2 num text-xs text-[#0b1f4b]">
+                    2,500,000 kobo &ge; 2,250,000 floor
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. SIGNATURE / HELD STAGE (#mechanism) */}
+        <section
+          className="ar-sideways"
+          id="mechanism"
+          data-ar-track="sideways"
+          data-scene="object"
+          data-ground="page"
+          data-signature=""
+          data-own="pidgin-call-mechanism"
+          aria-labelledby="mechanism-h"
+        >
+          <div className="ar-sideways__pin">
+            <div className="wrap ar-sideways__head">
+              <h2 id="mechanism-h" className="h-statement">
+                Watch one Pidgin call clear your rules
+              </h2>
+              <p className="ar-sideways__count" data-ar-count="" aria-hidden="true"></p>
+            </div>
+            <div className="ar-sideways__row" role="group" aria-labelledby="mechanism-h" tabIndex={0}>
+              <article className="ar-panel">
+                <figure className="ar-plate border border-[#dbe3f0] bg-white p-5 text-left sm:p-6">
+                  <div className="w-full max-w-lg space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eef2fa] pb-3">
+                      <span className="font-semibold text-[#0b1f4b]">Chinedu Okeke · INV-104</span>
+                      <span className="kc-chip kc-chip--due">OVERDUE · 3d</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-xl bg-[#f6f8fc] p-3 sm:p-4">
+                        <span className="text-xs text-[#0b1f4b]">Invoice total</span>
+                        <div className="mt-1 num text-lg font-semibold text-[#0b1f4b] sm:text-xl">₦45,000</div>
+                      </div>
+                      <div className="rounded-xl bg-[#f6f8fc] p-3 sm:p-4">
+                        <span className="text-xs text-[#0b1f4b]">Min deposit (50%)</span>
+                        <div className="mt-1 num text-lg font-semibold text-[#0b1f4b] sm:text-xl">₦22,500</div>
+                      </div>
+                    </div>
+                  </div>
+                </figure>
+                <div className="ar-panel__text">
+                  <h3>Chinedu · ₦45,000 overdue</h3>
+                  <p>50% deposit floor locked.</p>
+                </div>
+              </article>
+
+              <article className="ar-panel">
+                <figure className="ar-plate border border-[#dbe3f0] bg-white p-5 text-left sm:p-6">
+                  <div className="w-full max-w-lg space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eef2fa] pb-3">
+                      <span className="font-semibold text-[#0b1f4b]">Whisper STT · Grounding</span>
+                      <span className="kc-chip kc-chip--due">PIDGIN + ENGLISH</span>
+                    </div>
+                    <div className="rounded-xl bg-[#eef2fa] p-4 text-sm leading-relaxed text-[#0b1f4b]">
+                      “Omo, I fit drop 25,000 today then balance on Friday.”
+                    </div>
+                  </div>
+                </figure>
+                <div className="ar-panel__text">
+                  <h3>Pidgin offer extracted</h3>
+                  <p>Transcript grounds every figure.</p>
+                </div>
+              </article>
+
+              <article className="ar-panel">
+                <figure className="ar-plate kc-plate--dark border border-[#12295f] p-5 text-left sm:p-6">
+                  <div className="w-full max-w-lg space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1e3a8a] pb-3">
+                      <span className="font-semibold text-white">Python Kobo Validator</span>
+                      <span className="kc-chip kc-chip--esc">55.6% PASS</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-xl bg-[#12295f] p-3 sm:p-4">
+                        <span className="text-xs text-[#f6f8fc]">Deposit offered</span>
+                        <div className="mt-1 num text-lg font-semibold text-[#a3e635] sm:text-xl">₦25,000</div>
+                      </div>
+                      <div className="rounded-xl bg-[#12295f] p-3 sm:p-4">
+                        <span className="text-xs text-[#f6f8fc]">Ledger status</span>
+                        <div className="mt-1 num text-lg font-semibold text-white sm:text-xl">PROMISED</div>
+                      </div>
+                    </div>
+                  </div>
+                </figure>
+                <div className="ar-panel__text">
+                  <h3>Ledger flips to PROMISED</h3>
+                  <p>55.6% clears floor; card ready.</p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. PROOF (#guardrails) */}
+        <section className="section" id="guardrails" data-scene="quiet" data-ground="ink" data-reveal="up" aria-labelledby="guardrails-h">
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="guardrails-h">Three calls, three verdicts</h2>
+              <p className="t-lead">
+                The model extracts numbers. Python decides what the agent promises.
+              </p>
+            </div>
+            <div>
+              <table className="kc-compare-table">
+                <thead>
+                  <tr>
+                    <th>Customer says</th>
+                    <th>Kobo validator check</th>
+                    <th>Verdict</th>
+                    <th>Ledger outcome</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {VERDICT_ROWS.map((row) => (
+                    <tr key={row.verdict}>
+                      <td className="font-medium text-white">{row.spoken}</td>
+                      <td className="num text-sm text-[#e2e8f0]">{row.math}</td>
+                      <td>
+                        <span className="kc-chip kc-chip--esc">{row.verdict}</span>
+                      </td>
+                      <td className="text-[#f6f8fc]">{row.outcome}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. SAFETY / OBJECTION (#safety) */}
+        <section className="section" id="safety" data-scene="screen" data-ground="page" data-reveal="up" aria-labelledby="safety-h">
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="safety-h">Built against loan-app harassment</h2>
+              <p className="t-lead text-[#0b1f4b]">
+                Every protection runs in code before audio leaves the server.
+              </p>
+            </div>
+            <div className="kc-grid-2x2">
+              {SAFETY_RULES.map((rule) => (
+                <article key={rule.title} className="kc-rule-panel">
+                  <div>
+                    <h3 className="text-xl font-semibold text-[#0b1f4b]">{rule.title}</h3>
+                    <p className="mt-2 text-[#0b1f4b]">{rule.summary}</p>
+                  </div>
+                  <div className="kc-rule-inset">
+                    <span className="block text-xs font-semibold text-[#0b1f4b]">{rule.insetLabel}</span>
+                    <span className="mt-1 block num text-xs font-medium text-[#0b1f4b]">{rule.insetValue}</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 5. SECOND SCALE / PAIRING (#pairing) */}
+        <section className="section" id="pairing" data-scene="quiet" data-ground="band" data-reveal="up" aria-labelledby="pairing-h">
+          <div className="wrap">
+            <div className="grid items-center gap-10 lg:grid-cols-12">
+              <div className="lg:col-span-6">
+                <h2 id="pairing-h">Pair any phone in six characters</h2>
+                <p className="mt-4 text-lg text-[#0b1f4b]">
+                  Use the dashboard browser phone or pair any Android at /call.
+                </p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <a className="btn btn--primary" href="/call">
+                    Open paired phone receiver
+                  </a>
+                </div>
+              </div>
+              <div className="lg:col-span-6">
+                <div className="kc-rule-panel--dark">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1e3a8a] pb-4">
+                    <span className="text-sm font-semibold text-white">Customer Phone Receiver</span>
+                    <span className="kc-chip kc-chip--esc">PAIRED · K7M9P2</span>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="rounded-xl bg-[#12295f] p-4">
+                      <span className="text-xs text-[#e2e8f0]">WebSocket Channel</span>
+                      <p className="mt-1 num text-sm font-semibold text-white">/ws/events</p>
+                    </div>
+                    <div className="rounded-xl bg-[#12295f] p-4">
+                      <span className="text-xs text-[#e2e8f0]">Single-Use Token</span>
+                      <p className="mt-1 num text-sm font-semibold text-[#a3e635]">HMAC join_token</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. CLOSE (#close) */}
+        <section className="closing" id="close" data-scene="split" data-ground="page" data-reveal="up" aria-labelledby="close-h">
+          <div className="wrap">
+            <div className="closing__cta close--split">
+              <div className="close__panel">
+                <h2 id="close-h">Start your first call</h2>
+                <p className="t-lead">
+                  Launch the four-invoice demo sandbox or create your workspace.
+                </p>
+                <dl className="close__facts">
+                  <div>
+                    <dt>Demo</dt>
+                    <dd>4 Nigerian invoices</dd>
+                  </div>
+                  <div>
+                    <dt>Rules</dt>
+                    <dd>Kobo-exact Python</dd>
+                  </div>
+                  <div>
+                    <dt>Audio</dt>
+                    <dd>Never stored</dd>
+                  </div>
+                </dl>
+                <div className="btn-row mt-4">
+                  <a className="btn btn--primary" href={primaryHref}>
+                    {primaryLabel}
+                  </a>
+                  <button type="button" className="btn btn--secondary" onClick={handleDemo} disabled={demoBusy}>
+                    {demoBusy ? "Starting demo..." : "Try live demo"}
+                  </button>
+                </div>
+              </div>
+              <div className="close__media kc-rule-panel--dark">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-white">Demo Sandbox Ready</span>
+                  <span className="kc-chip kc-chip--esc">4 INVOICES</span>
+                </div>
+                <p className="text-sm text-[#f6f8fc]">
+                  Pre-loaded with Chinedu (₦45k), Sister Bola (₦60k), Tunde (₦120k), and Ada (₦25k).
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="footer footer--statement">
+        <div className="wrap py-10">
+          <div className="flex flex-col gap-4">
+            <p className="font-display text-lg font-semibold text-[#0b1f4b]">KoloCall</p>
+            <p className="text-sm text-[#0b1f4b]">
+              <span data-assumed="city">Lagos, Nigeria</span> ·{" "}
+              <a className="underline" href="mailto:support@kolocall.example" data-assumed="email">
+                Contact support
+              </a>
+            </p>
+            <div className="flex flex-wrap gap-6 text-sm font-medium text-[#0b1f4b]">
+              <a href="/signup">Create account</a>
+              <a href="/login">Log in</a>
+              <a href="/dashboard">Dashboard</a>
+              <a href="/call">Phone receiver</a>
+            </div>
           </div>
         </div>
-
-        <div className="relative mx-auto w-full max-w-sm">
-          <div className="rounded-[2.5rem] bg-ink p-3.5 shadow-2xl shadow-navy-900/30">
-            <div className="space-y-3 rounded-[2rem] bg-background p-5">
-              <div className="text-center">
-                <div className="ring-pulse mx-auto mb-2 grid h-14 w-14 place-items-center rounded-full bg-lime-400"><Mic className="h-6 w-6 text-ink" /></div>
-                <div className="font-semibold">Live call</div>
-                <div className="num text-xs text-slate-600">negotiating</div>
-              </div>
-              <p className="max-w-[88%] rounded-2xl rounded-bl-sm border border-line bg-white px-3.5 py-2.5 text-[13px] leading-snug">Good afternoon. This is an automated call. It is transcribed.</p>
-              <p className="ml-auto max-w-[88%] rounded-2xl rounded-br-sm bg-navy-100 px-3.5 py-2.5 text-[13px] leading-snug text-navy-900">Omo, money never complete o. I fit drop 25,000 today, balance on Friday.</p>
-              <div className="rounded-2xl border border-lime-600/40 bg-lime-50 p-3">
-                <div className="num text-[11px] font-bold text-lime-800">POLICY PASS · 55.6%</div>
-                <div className="mt-1 text-[13px]">Deposit is above the floor. Extension is within the cap.</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-[2rem] bg-ink px-8 py-10 text-white sm:px-12">
-        <p className="font-display max-w-2xl text-3xl leading-snug">“I go send am tomorrow” is not a payment plan.</p>
-        <p className="mt-3 max-w-lg text-sm text-navy-200">Built for freelancers and campus vendors who lose cash to polite delay and hate chasing on WhatsApp.</p>
-      </section>
-
-      <section id="how" className="py-24">
-        <div className="num text-xs font-semibold tracking-[.14em] text-navy-700">HOW IT WORKS</div>
-        <h2 className="font-display mt-3 max-w-2xl text-4xl font-semibold leading-tight sm:text-5xl">Three steps from overdue to promised.</h2>
-        <div className="mt-10 grid gap-5 md:grid-cols-3">
-          {STEPS.map(({ icon: Icon, title, body, tone }, i) => (
-            <div key={title} className="rounded-[2rem] border border-line bg-white p-8 shadow-sm shadow-navy-900/5">
-              <span className={`grid h-14 w-14 place-items-center rounded-2xl ${tone}`}><Icon className="h-6 w-6" /></span>
-              <div className="num mt-6 text-xs text-slate-600">0{i + 1}</div>
-              <h3 className="font-display mt-1 text-2xl font-semibold">{title}</h3>
-              <p className="mt-2 leading-relaxed text-slate-700">{body}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="grid items-center gap-12 pb-24 lg:grid-cols-2">
-        <div>
-          <div className="num text-xs font-semibold tracking-[.14em] text-navy-700">GUARDRAILS</div>
-          <h2 className="font-display mt-3 text-4xl font-semibold leading-tight sm:text-5xl">The code decides. Not the model.</h2>
-          <p className="mt-5 flex gap-3 text-lg leading-relaxed text-slate-700"><ShieldCheck className="mt-1 h-6 w-6 shrink-0 text-navy-700" />A deterministic validator enforces your deposit floor, extension cap and dispute escalation. Money is compared exactly in kobo, and every reply comes from a template.</p>
-        </div>
-        <div className="space-y-3">
-          {VERDICTS.map((v) => (
-            <div key={v.said} className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-line bg-white px-6 py-5">
-              <span className="text-[15px]">{v.said}</span>
-              <span className={`num rounded-full px-3.5 py-1.5 text-xs font-bold ${v.style}`}>{v.pill}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="mb-20 rounded-[2.5rem] bg-navy-900 px-8 py-16 text-center text-white sm:px-12">
-        <h2 className="font-display mx-auto max-w-2xl text-4xl font-semibold leading-tight sm:text-6xl">Stop chasing. Start getting paid.</h2>
-        <Link href={start} className="mt-8 inline-block rounded-full bg-lime-400 px-8 py-4 font-semibold text-ink transition hover:-translate-y-0.5">{signedIn ? "Open dashboard" : "Create your account"}</Link>
-      </section>
-
-      <footer className="flex flex-wrap justify-between gap-4 border-t border-line py-8 text-sm text-slate-600">
-        <Logo markClassName="h-7 w-7" />
-        <span>Built for Zura Hack: Beta Edition · Track 01, AI and agents</span>
       </footer>
-    </div>
+    </>
   );
 }

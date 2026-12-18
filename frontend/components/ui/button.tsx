@@ -12,7 +12,7 @@ const Button = React.forwardRef<
     <button
       ref={ref}
       className={cn(
-        "relative inline-flex items-center justify-center gap-1.5 rounded-xl font-medium text-ink ring-offset-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-lime-400 focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+        "relative inline-flex items-center justify-center gap-1.5 rounded-xl font-medium text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900 disabled:pointer-events-none disabled:opacity-50",
         {
           "h-11 px-6 text-sm": size === "default",
           "h-9 px-3 text-xs": size === "sm",

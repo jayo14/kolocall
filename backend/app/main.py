@@ -36,9 +36,13 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="KoloCall Backend", version="2.0.0", lifespan=lifespan)
+_cors_origins = list(dict.fromkeys([
+    *(o.strip() for o in settings.cors_origins.split(",") if o.strip()),
+    "https://kolocall.vercel.app",
+]))
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+    allow_origins=_cors_origins,
     allow_origin_regex=LAN_ORIGIN_REGEX,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],

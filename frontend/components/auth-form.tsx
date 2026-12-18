@@ -27,8 +27,6 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [deposit, setDeposit] = useState("50");
-  const [extension, setExtension] = useState("5");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -41,9 +39,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     setError(null);
     setBusy(true);
     try {
-      const body = signup
-        ? { email, password, business_name: business, min_deposit_pct: Number(deposit), max_extension_days: Number(extension) }
-        : { email, password };
+      const body = signup ? { email, password, business_name: business } : { email, password };
       const r = await api<{ token: string; merchant: Merchant }>(signup ? "/auth/signup" : "/auth/login", {
         method: "POST",
         body: JSON.stringify(body),
@@ -163,41 +159,6 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
                   </button>
                 </div>
               </Field>
-
-              {signup && (
-                <fieldset className="rounded-xl border border-line bg-navy-50 p-4">
-                  <legend className="px-1 text-sm font-semibold text-ink">Collection rules</legend>
-                  <p className="mb-3 text-xs text-muted-foreground">
-                    The agent can never agree to less than this. Editable anytime.
-                  </p>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Field label="Min deposit (%)">
-                      <input
-                        className={field}
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={100}
-                        value={deposit}
-                        onChange={(e) => setDeposit(e.target.value)}
-                        required
-                      />
-                    </Field>
-                    <Field label="Max extension (days)">
-                      <input
-                        className={field}
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={60}
-                        value={extension}
-                        onChange={(e) => setExtension(e.target.value)}
-                        required
-                      />
-                    </Field>
-                  </div>
-                </fieldset>
-              )}
 
               {error && (
                 <p className="rounded-xl bg-navy-900 px-4 py-3 text-sm text-white" role="alert">

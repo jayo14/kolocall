@@ -18,8 +18,7 @@ RUN uv sync --frozen --no-dev
 
 # Copy application code
 COPY app ./app
-COPY main.py ./
 
 EXPOSE ${PORT}
 
-CMD uv run --no-sync uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'
+CMD uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'

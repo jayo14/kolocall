@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, BadgeCheck, Check, Copy, Gauge, LayoutDashboard, LogOut, MessageCircle, Mic, PhoneCall, PhoneOff, Plus, ReceiptText, RotateCcw, ShieldCheck, Smartphone, Trash2, Wifi, WifiOff, Zap } from "lucide-react";
+import { toast } from "sonner";
 import { Logo } from "@/components/logo";
 import { StatusBadge } from "@/components/status-badge";
 import { VerdictPill } from "@/components/verdict-pill";
@@ -60,7 +61,6 @@ export default function Dashboard() {
   const [agentState, setAgentState] = useState<string>("");
   const [settlement, setSettlement] = useState<Settlement | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [failSafe, setFailSafe] = useState(false);
   const [script, setScript] = useState<"A" | "B">("A");
   const [step, setStep] = useState(0);
@@ -76,7 +76,6 @@ export default function Dashboard() {
   const lastLevel = useRef(0);
   useEffect(() => { callRef.current = call; }, [call]);
 
-  const notify = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500); };
   const push = useCallback((item: DistributiveOmit<FeedItem, "id">) => setFeed((f) => [...f, { ...item, id: ++idRef.current } as FeedItem]), []);
 
   const loadState = useCallback(async () => {
@@ -85,7 +84,7 @@ export default function Dashboard() {
   }, []);
 
   const loadSettlement = useCallback(async (invoice_id: string) => {
-    try { setSettlement(await api<Settlement>("/settlement/whatsapp", { method: "POST", body: JSON.stringify({ invoice_id }) })); } catch (e) { notify((e as Error).message); }
+    try { setSettlement(await api<Settlement>("/settlement/whatsapp", { method: "POST", body: JSON.stringify({ invoice_id }) })); } catch (e) { toast.error((e as Error).message); }
   }, []);
 
   const link = useRealtime((event, p) => {
@@ -95,14 +94,14 @@ export default function Dashboard() {
       case "transcript": setAgentState(""); if (p.speaker === "customer" || p.speaker === "agent") push({ kind: p.speaker, text: p.text, turn: p.turn }); break;
       case "policy_trace": push({ kind: "trace", trace: p }); break;
       case "call_promised": setCall((c) => (c ? { ...c, status: "PROMISED" } : c)); loadSettlement(p.invoice_id); break;
-      case "call_escalated": setCall((c) => (c ? { ...c, status: "ESCALATED" } : c)); notify("Escalation: the AI handed this to you."); break;
+      case "call_escalated": setCall((c) => (c ? { ...c, status: "ESCALATED" } : c)); toast.warning("Escalation: the AI handed this to you."); break;
       case "call_declined": case "call_ended": setCall((c) => (c && c.call_id === p.call_id && c.status !== "PROMISED" && c.status !== "ESCALATED" ? { ...c, status: p.status } : c)); break;
       case "invoice_update":
         setInvoices((list) => (list.some((i) => i.id === p.invoice.id) ? list.map((i) => (i.id === p.invoice.id ? p.invoice : i)) : [...list, p.invoice]));
         setFlash(p.invoice.id); setTimeout(() => setFlash(null), 1400); break;
       case "policy_update": setPolicy((x) => ({ ...x, ...p })); break;
       case "invoice_removed": setInvoices((list) => list.filter((i) => i.id !== p.invoice_id)); break;
-      case "payment_received": notify(`Payment received · ${inr(p.amount_ngn)}`); break;
+      case "payment_received": toast.success(`Payment received · ${inr(p.amount_ngn)}`); break;
       case "workspace_reset": setInvoices(p.invoices); setCall(null); setFeed([]); setSettlement(null); break;
       case "agent_state": setAgentState(p.state); break;
       case "audio_level": {
@@ -122,7 +121,7 @@ export default function Dashboard() {
     setDemoMode(params.get("demo") === "1");
     setEmbeddedPhoneActive(params.get("demo") === "1"); // default embedded phone ON for judges
   }, []);
-  useEffect(() => { if (!authed) return; loadState().catch(() => notify("Backend unreachable. Start it on :8000")); api<Record<string, string>>("/health").then(setHealth).catch(() => {}); }, [authed, loadState]);
+  useEffect(() => { if (!authed) return; loadState().catch(() => toast.error("Backend unreachable. Start it on :8000")); api<Record<string, string>>("/health").then(setHealth).catch(() => {}); }, [authed, loadState]);
   useEffect(() => { if (authed && link === "live") loadState().catch(() => {}); }, [authed, link, loadState]);
   /* eslint-enable react-hooks/set-state-in-effect */
   useEffect(() => { feedEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [feed]);
@@ -130,13 +129,13 @@ export default function Dashboard() {
   useEffect(() => { const t = setInterval(() => setBars((b) => b.map((v) => Math.max(0.05, v * 0.82))), 120); return () => clearInterval(t); }, []);
 
   // ------------------------------------------------------------ actions
-  const startCall = (id: string) => api("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: id }) }).catch((e) => notify(e.message));
-  const commitPolicy = (patch: Partial<Policy>) => api("/policy", { method: "POST", body: JSON.stringify(patch) }).catch((e) => notify(e.message));
-  const markPaid = (id: string) => api(`/invoices/${id}/mark-paid`, { method: "POST" }).catch((e) => notify(e.message));
-  const resetInvoice = (id: string) => api(`/invoices/${id}/reset`, { method: "POST" }).catch((e) => notify(e.message));
-  const resetAll = () => api("/demo/reset", { method: "POST" }).then(() => notify("All invoices set back to overdue")).catch((e) => notify(e.message));
-  const removeInvoice = (inv: Invoice) => { if (window.confirm(`Delete the ${inr(inv.amount_ngn)} invoice for ${inv.customer_name}?`)) api(`/invoices/${inv.id}`, { method: "DELETE" }).catch((e) => notify(e.message)); };
-  const loadSamples = () => api<Invoice[]>("/invoices/sample", { method: "POST" }).then(() => notify("Sample invoices added")).catch((e) => notify(e.message));
+  const startCall = (id: string) => api("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: id }) }).catch((e) => toast.error(e.message));
+  const commitPolicy = (patch: Partial<Policy>) => api("/policy", { method: "POST", body: JSON.stringify(patch) }).catch((e) => toast.error(e.message));
+  const markPaid = (id: string) => api(`/invoices/${id}/mark-paid`, { method: "POST" }).catch((e) => toast.error(e.message));
+  const resetInvoice = (id: string) => api(`/invoices/${id}/reset`, { method: "POST" }).catch((e) => toast.error(e.message));
+  const resetAll = () => api("/demo/reset", { method: "POST" }).then(() => toast.success("All invoices set back to overdue")).catch((e) => toast.error(e.message));
+  const removeInvoice = (inv: Invoice) => { if (window.confirm(`Delete the ${inr(inv.amount_ngn)} invoice for ${inv.customer_name}?`)) api(`/invoices/${inv.id}`, { method: "DELETE" }).catch((e) => toast.error(e.message)); };
+  const loadSamples = () => api<Invoice[]>("/invoices/sample", { method: "POST" }).then(() => toast.success("Sample invoices added")).catch((e) => toast.error(e.message));
   const logout = () => { session.clear(); router.replace("/login"); };
   const addInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,22 +143,22 @@ export default function Dashboard() {
     try {
       await api("/invoices", { method: "POST", body: JSON.stringify(body) });
       setForm({ customer_name: "", customer_phone: "", item_description: "", amount_ngn: "", days_overdue: "0" });
-      setAdding(false); notify("Invoice added"); setTab("ledger");
-    } catch (err) { notify((err as Error).message); }
+      setAdding(false); toast.success("Invoice added"); setTab("ledger");
+    } catch (err) { toast.error((err as Error).message); }
   };
   const receiverLink = typeof window === "undefined" ? "" : `${window.location.origin}/call?code=${pairCode}`;
-  const copyLink = async () => { try { await navigator.clipboard.writeText(receiverLink); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { notify(receiverLink); } };
+  const copyLink = async () => { try { await navigator.clipboard.writeText(receiverLink); setCopied(true); toast.success("Receiver link copied"); setTimeout(() => setCopied(false), 1800); } catch { toast.info(receiverLink); } };
 
   // ------------------------------------------------------------ fail-safe (Shift+D)
   const stepFailSafe = useCallback(async () => {
     const lines = scripts()[script].lines;
-    if (step >= lines.length) return notify("Script finished. Press R to reset, or switch scenario.");
+    if (step >= lines.length) { toast.info("Script finished. Press R to reset, or switch scenario."); return; }
     let ws = botWs.current;
     if (!ws || ws.readyState > 1) {
       const target = invoices.find((i) => i.status === "OVERDUE") ?? invoices.find((i) => i.status !== "RINGING" && i.status !== "NEGOTIATING");
-      if (!target) return notify("Add an invoice first, then use the fail-safe.");
+      if (!target) { toast.warning("Add an invoice first, then use the fail-safe."); return; }
       if (target.status !== "OVERDUE") await api(`/invoices/${target.id}/reset`, { method: "POST" }).catch(() => {});
-      const c = await api<{ call_id: string; join_token: string }>("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: target.id }) }).catch((e) => { notify(e.message); return null; });
+      const c = await api<{ call_id: string; join_token: string }>("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: target.id }) }).catch((e) => { toast.error(e.message); return null; });
       if (!c) return;
       ws = new WebSocket(wsUrl(`/ws/call/${c.call_id}`, { jt: c.join_token }));
       botWs.current = ws;
@@ -456,8 +455,6 @@ export default function Dashboard() {
           </button>
         ))}
       </nav>
-
-      {toast && <div className="slide-in fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white shadow-xl lg:bottom-5" role="status">{toast}</div>}
     </div>
   );
 }

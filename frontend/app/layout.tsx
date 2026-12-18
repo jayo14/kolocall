@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Onest, Unbounded } from "next/font/google";
+import { Toaster } from "sonner";
 import { KitScripts } from "@/components/kit-scripts";
 import "./globals.css";
 
@@ -92,6 +93,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-full flex flex-col text-foreground bg-background">
         {children}
+        <Toaster position="top-right" richColors closeButton />
         <KitScripts />
       </body>
     </html>

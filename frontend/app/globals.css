@@ -122,6 +122,26 @@ html, body {
   min-width: 0;
   width: min(100%, 300px);
 }
+
+/* Desktop: let mechanism cards fit side-by-side instead of scrolling */
+@media (min-width: 768px) {
+  .ar-sideways__row {
+    overflow-x: visible;
+    scroll-snap-type: none;
+    padding-bottom: 0;
+    margin-bottom: 0;
+    flex-wrap: wrap;
+  }
+  .ar-panel {
+    width: calc(33.333% - 14px);
+    max-width: none;
+  }
+}
+@media (min-width: 1024px) {
+  .ar-panel {
+    width: calc(33.333% - 13px);
+  }
+}
 @media (max-width: 767px) {
   .hero__grid {
     display: grid !important;

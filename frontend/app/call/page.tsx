@@ -41,6 +41,7 @@ export default function CallPage() {
   const ctxRef = useRef<AudioContext | null>(null);
   const vadRef = useRef<ReturnType<typeof createVad> | null>(null);
   const audioEl = useRef<HTMLAudioElement | null>(null);
+  const ringEl = useRef<HTMLAudioElement | null>(null);
   const stopSpeech = useRef<(() => void) | null>(null);
   const pendingFinal = useRef<{ final: boolean; outcome: string | null } | null>(null);
   const ringRef = useRef<Ring | null>(null);
@@ -94,26 +95,18 @@ export default function CallPage() {
     return () => { alive = false; clearInterval(t); };
   }, [stage, onRing, pair]);
 
-  // ringtone + vibration (audio context is unlocked by the "Go online" tap)
+  // ringtone + vibration (the <audio> element is unlocked by the "Go online" tap)
   useEffect(() => {
     if (stage !== "INCOMING") return;
-    const ctx = ctxRef.current;
-    const beep = (f: number, at: number, d: number) => {
-      if (!ctx) return;
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = "sine"; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + at);
-      g.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + at + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + d);
-      o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + d + 0.05);
-    };
-    const pattern = () => {
-      [0, 0.22, 0.44].forEach((t) => { beep(880, t, 0.16); beep(660, t + 0.08, 0.14); });
-      navigator.vibrate?.([300, 150, 300, 150, 300]);
-    };
-    pattern();
-    const t = setInterval(pattern, 2200);
-    return () => { clearInterval(t); navigator.vibrate?.(0); };
+    const el = ringEl.current;
+    if (el) {
+      el.currentTime = 0;
+      el.play().catch(() => setNotice("Your browser blocked the ringtone."));
+    }
+    const buzz = () => navigator.vibrate?.([300, 150, 300, 150, 300]);
+    buzz();
+    const t = setInterval(buzz, 3200);
+    return () => { el?.pause(); clearInterval(t); navigator.vibrate?.(0); };
   }, [stage]);
 
   // ---------------------------------------------------------------- call timer
@@ -274,10 +267,16 @@ export default function CallPage() {
   const goOnline = async () => {
     const ctx = new AudioContext(); ctxRef.current = ctx; await ctx.resume();
     window.speechSynthesis?.getVoices();
+    // Play once, muted, inside this tap so browsers let the ringtone start later.
+    const el = ringEl.current;
+    if (el) {
+      el.muted = true;
+      el.play().then(() => { el.pause(); el.muted = false; }).catch(() => { el.muted = false; });
+    }
     setStage("IDLE");
   };
 
-  const withAudio = (n: React.ReactNode) => (<>{n}<audio ref={audioEl} className="hidden" /></>);
+  const withAudio = (n: React.ReactNode) => (<>{n}<audio ref={audioEl} className="hidden" /><audio ref={ringEl} src="/ringtone.wav" loop preload="auto" className="hidden" /></>);
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   const firstName = ring?.customer_name ?? "Customer";
 

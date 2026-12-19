@@ -394,6 +394,23 @@ async def decline_call(call_id: str, jt: str = ""):
     return {"status": call.status}
 
 
+@app.post("/calls/{call_id}/end")
+async def end_call(call_id: str, wk: Workspace = Depends(current_ws)):
+    """The merchant's "End call" button. A deal already agreed or escalated is left as it is."""
+    call = wk.calls.get(call_id)
+    if not call:
+        raise HTTPException(404, "Call not found")
+    if call.status in ("RINGING", "ACTIVE"):
+        await _finish(wk, call, "COMPLETED")
+        sock = store.sockets.get(call_id)
+        if sock:  # the phone hangs up when its socket closes
+            try:
+                await sock.close(code=4000, reason="Ended by the business")
+            except RuntimeError:
+                pass  # already closing
+    return {"status": call.status}
+
+
 @app.get("/calls/{call_id}")
 async def get_call(call_id: str, wk: Workspace = Depends(current_ws)):
     call = wk.calls.get(call_id)
@@ -474,7 +491,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
     if call_id in store.sockets:  # exactly one live audio socket per call
         await ws.close(code=4009, reason="Call already connected")
         return
-    store.sockets.add(call_id)
+    store.sockets[call_id] = ws
 
     session.status = "ACTIVE"
     inv.status = InvoiceStatus.NEGOTIATING
@@ -547,6 +564,8 @@ async def call_websocket(ws: WebSocket, call_id: str):
             proposal, _ = await brain_negotiate(
                 transcript_customer=text, invoice=inv, policy=policy, conversation_history=history,
             )
+            if session.status != "ACTIVE":  # the merchant hung up while the agent was thinking
+                break
             history.append({"speaker": "customer", "text": text})
             def _validate(force: Optional[str] = None):
                 return validate_proposal(
@@ -605,7 +624,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
     except WebSocketDisconnect:
         pass
     finally:
-        store.sockets.discard(call_id)
+        store.sockets.pop(call_id, None)
         if session.status not in ("PROMISED", "ESCALATED"):
             await _finish(wk, session, "COMPLETED")
         elif session.status in ("PROMISED", "ESCALATED"):

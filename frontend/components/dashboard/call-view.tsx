@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { AlertTriangle, PhoneCall } from "lucide-react";
+import { AlertTriangle, PhoneCall, PhoneOff } from "lucide-react";
 import { VerdictPill } from "@/components/verdict-pill";
 import { WhatsAppSettlementCard } from "@/components/whatsapp-settlement-card";
 import { Button } from "@/components/ui/button";
@@ -27,9 +27,10 @@ interface CallProps {
   settlement: Settlement | null;
   onCloseSettlement: () => void;
   onChooseCustomer: () => void;
+  onEnd: (callId: string) => void;
 }
 
-export function CallView({ call, feed, bars, settlement, onCloseSettlement, onChooseCustomer }: CallProps) {
+export function CallView({ call, feed, bars, settlement, onCloseSettlement, onChooseCustomer, onEnd }: CallProps) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (feed.length) end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [feed]);
   const mood = [...feed].reverse().find((f) => f.kind === "trace");
@@ -91,6 +92,11 @@ export function CallView({ call, feed, bars, settlement, onCloseSettlement, onCh
           ),
         )}
       </div>
+
+      {/* stays on screen however long the conversation gets */}
+      {(call.status === "RINGING" || call.status === "ACTIVE") && (
+        <Button variant="destructive" size="lg" className="sticky bottom-20 z-10 w-full shadow-lg md:bottom-4" onClick={() => onEnd(call.call_id)}><PhoneOff /> End call</Button>
+      )}
 
       {call.status === "ESCALATED" && (
         <Card className="slide-in gap-2 border-destructive bg-secondary" role="alert">

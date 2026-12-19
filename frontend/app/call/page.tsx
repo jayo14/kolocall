@@ -392,16 +392,16 @@ export default function CallPage() {
   // ACTIVE
   const label = agentState === "speaking" ? "KoloCall is speaking" : agentState === "thinking" ? "Thinking…" : holding ? "Recording…" : muted ? "Muted" : "Listening · speak naturally";
   return withAudio(
-    <main className={`${shell} relative`}>
+    <main className={`${shell} relative h-dvh`}>
       {Link}
-      <header className="text-center">
-        <LogoMark className="mx-auto mb-3 h-16 w-16" />
+      <header className="text-center [@media(max-height:700px)]:pt-4">
+        <LogoMark className="mx-auto mb-3 h-16 w-16 [@media(max-height:700px)]:hidden" />
         <h2 className="text-lg font-semibold">KoloCall · {ring?.business_name}</h2>
         <div className="num mt-1 text-3xl font-semibold tracking-wider">{fmt(secs)}</div>
         <div className={`mt-1 text-xs ${agentState === "speaking" ? "text-navy-700" : agentState === "thinking" ? "text-navy-700" : "text-slate-600"}`}>{label}</div>
       </header>
 
-      <div className="my-5 flex h-20 items-center justify-center gap-[3px]" aria-hidden>
+      <div className="my-5 flex h-20 [@media(max-height:700px)]:my-2 [@media(max-height:700px)]:h-8 shrink-0 items-center justify-center gap-[3px]" aria-hidden>
         {bars.map((h, i) => (
           <span key={i} className={`eq-bar w-[5px] rounded-full ${agentState === "speaking" ? "bg-lime-400" : agentState === "thinking" ? "bg-lime-400" : "bg-navy-500"}`} style={{ height: `${h * 100}%` }} />
         ))}
@@ -449,7 +449,8 @@ export default function CallPage() {
           <Keyboard className="h-5 w-5" />Type
         </button>
       </div>
-      <button onClick={() => finish(null)} className="mx-auto mt-4 flex h-14 w-14 items-center justify-center rounded-full bg-navy-800 text-white active:scale-95" aria-label="End call"><PhoneOff className="h-6 w-6" /></button>
+      <button onClick={() => finish(null)} className="mx-auto mt-4 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-navy-800 text-white active:scale-95" aria-label="End call"><PhoneOff className="h-6 w-6" /></button>
+      <span className="mt-1 text-center text-xs text-slate-600" aria-hidden>End call</span>
     </main>
   );
 }

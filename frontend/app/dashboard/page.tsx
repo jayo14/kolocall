@@ -123,6 +123,7 @@ export default function Dashboard() {
   // ------------------------------------------------------------ actions
   const startCall = (id: string) => api("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: id }) }).catch((e) => toast.error(e.message));
   const commitPolicy = (patch: Partial<Policy>) => api("/policy", { method: "POST", body: JSON.stringify(patch) }).catch((e) => toast.error(e.message));
+  const endCall = (id: string) => api(`/calls/${id}/end`, { method: "POST" }).catch((e) => toast.error(e.message));
   const markPaid = (id: string) => api(`/invoices/${id}/mark-paid`, { method: "POST" }).catch((e) => toast.error(e.message));
   const resetInvoice = (id: string) => api(`/invoices/${id}/reset`, { method: "POST" }).catch((e) => toast.error(e.message));
   const resetAll = () => api("/demo/reset", { method: "POST" }).then(() => toast.success("All customers set back to not paid")).catch((e) => toast.error(e.message));
@@ -216,7 +217,7 @@ export default function Dashboard() {
               onRemove={(inv) => setConfirm({ title: `Delete ${inv.customer_name}?`, body: `Their ${inr(inv.amount_ngn)} record will be removed for good.`, action: "Delete", run: () => removeInvoice(inv) })}
             />
           )}
-          {view === "calls" && <CallView call={call} feed={feed} bars={bars} settlement={settlement} onCloseSettlement={() => setSettlement(null)} onChooseCustomer={() => go("customers")} />}
+          {view === "calls" && <CallView call={call} feed={feed} bars={bars} settlement={settlement} onCloseSettlement={() => setSettlement(null)} onChooseCustomer={() => go("customers")} onEnd={endCall} />}
           {view === "rules" && <RulesView policy={policy} example={invoices[0]?.amount_ngn ?? 10000} onChange={(patch) => setPolicy((p) => ({ ...p, ...patch }))} onCommit={commitPolicy} />}
           {view === "phone" && <PhoneView code={pairCode} testOn={phoneOn} onTestPhone={openPhone} />}
         </div>

@@ -76,7 +76,7 @@ class Store:
         self.repo: Repo = MemoryRepo()
         self.repo_ready = False  # set once the real repo has been chosen at startup
         self.workspaces: Dict[str, Workspace] = {}
-        self.sockets: set[str] = set()  # call ids with a live audio socket
+        self.sockets: dict = {}  # call id -> its live audio socket
 
     async def load(self, merchant: dict) -> Workspace:
         ws = self.workspaces.get(merchant["id"])
@@ -110,7 +110,7 @@ class Store:
 
     def reset_memory(self) -> None:
         """Tests: drop every cached workspace and start from an empty in-memory repo."""
-        self.repo, self.repo_ready, self.workspaces, self.sockets = MemoryRepo(), True, {}, set()
+        self.repo, self.repo_ready, self.workspaces, self.sockets = MemoryRepo(), True, {}, {}
 
 
 store = Store()

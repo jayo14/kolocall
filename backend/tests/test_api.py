@@ -323,3 +323,12 @@ def test_only_the_phone_with_the_join_token_can_decline(client):
     started = client.post("/calls/start", json={"invoice_id": "inv_001"}).json()
     assert client.post(f"/calls/{started['call_id']}/decline").status_code == 404
     assert client.post(f"/calls/{started['call_id']}/decline?jt={started['join_token']}").status_code == 200
+
+
+def test_merchant_can_end_a_live_call(client):
+    cid, ws, cm = _open(client)
+    assert client.post(f"/calls/{cid}/end").json()["status"] == "COMPLETED"
+    assert ws.receive()["type"] == "websocket.close"
+    assert client.get("/invoices/inv_001").json()["status"] == "OVERDUE"
+    assert client.post("/calls/nope/end").status_code == 404
+    cm.__exit__(None, None, None)

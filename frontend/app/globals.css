@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 @theme inline {
   --font-sans: var(--font-onest), system-ui, sans-serif;
@@ -21,6 +22,39 @@
   --color-navy-700: #1e3a8a;
   --color-navy-800: #12295f;
   --color-navy-900: #0b1f4b;
+
+  /* Semantic tokens used by shadcn components. Declared here (not as :root
+     variables) so they cannot collide with the landing page stylesheets. */
+  --color-card: #ffffff;
+  --color-card-foreground: #0b1f4b;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #0b1f4b;
+  --color-primary: #a3e635;
+  --color-primary-foreground: #0b1f4b;
+  --color-secondary: #dde5f4;
+  --color-secondary-foreground: #0b1f4b;
+  --color-muted: #eef2fa;
+  --color-accent: #eef2fa;
+  --color-accent-foreground: #0b1f4b;
+  --color-destructive: #12295f;
+  --color-destructive-foreground: #ffffff;
+  --color-success: #ecfccb;
+  --color-success-foreground: #365314;
+  --color-border: #dbe3f0;
+  --color-input: #dbe3f0;
+  --color-sidebar: #0b1f4b;
+  --color-sidebar-foreground: #dde5f4;
+  --color-sidebar-primary: #a3e635;
+  --color-sidebar-primary-foreground: #0b1f4b;
+  --color-sidebar-accent: #12295f;
+  --color-sidebar-accent-foreground: #ffffff;
+  --color-sidebar-border: #1e3a8a;
+  --color-sidebar-ring: #a3e635;
+}
+
+@layer base {
+  *, ::before, ::after { border-color: var(--color-border); }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
 }
 
 :root { --background: #f6f8fc; --foreground: #0b1f4b; }

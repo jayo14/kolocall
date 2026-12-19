@@ -1,71 +1,46 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Mic, PhoneOff } from "lucide-react";
+import { ChevronDown, Smartphone, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 interface EmbeddedPhoneProps {
   code: string;
+  hidden: boolean;
+  onHide: () => void;
+  onShow: () => void;
+  onClose: () => void;
 }
 
 /**
- * Embedded phone receiver inside /dashboard (desktop).
- * Renders /call in an iframe only when active; unmounts cleanly so a real
- * phone and the simulator never collide on the single-socket 4009 guard.
+ * Practice phone floating over the dashboard. It renders /call in an iframe and
+ * stays mounted while the merchant moves between sections, or is hidden, so the
+ * phone never disconnects mid-call. Closing it frees the line for a real phone.
  */
-export function EmbeddedPhone({ code }: EmbeddedPhoneProps) {
-  const [active, setActive] = useState(false);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
-
-  useEffect(() => {
-    return () => {
-      // Cleanly tear down the iframe when unmounting or switching modes
-      if (iframeRef.current) {
-        iframeRef.current.src = "about:blank";
-        iframeRef.current.remove();
-      }
-    };
-  }, []);
-
-  const toggle = () => setActive((a) => !a);
-
-  if (!active) {
-    return (
-      <button
-        onClick={toggle}
-        className="flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-3 text-sm font-medium transition hover:bg-navy-50"
-      >
-        <Mic className="h-4 w-4 text-navy-700" /> Embedded Phone (Try here)
-      </button>
-    );
-  }
-
+export function EmbeddedPhone({ code, hidden, onHide, onShow, onClose }: EmbeddedPhoneProps) {
   return (
-    <section className="rounded-[2rem] border border-line bg-white p-5 shadow-lg shadow-navy-900/10">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="font-display text-xl font-semibold">Embedded Phone Simulator</h3>
-        <button
-          onClick={toggle}
-          className="text-[11px] uppercase tracking-widest text-slate-600 hover:text-ink"
-        >
-          <PhoneOff className="h-3 w-3 shrink-0 mr-1" /> Close simulator
-        </button>
-      </div>
-      <p className="mb-4 text-xs text-slate-600">
-        Paired with code{" "}
-        <span className="font-mono text-navy-700">{code}</span>. Tap Go online, then click Call now on an invoice.
-      </p>
-      <div className="relative aspect-video w-full rounded-xl bg-[#0b1f4b] overflow-hidden border border-navy-200">
-        <iframe
-          ref={iframeRef}
-          src={`/call?code=${encodeURIComponent(code)}&embedded=1`}
-          allow="microphone; autoplay"
-          className="w-full h-full"
-          title="KoloCall phone receiver"
-        />
-      </div>
-      <p className="mt-3 text-[11px] text-slate-600">
-        Only one receiver listens at a time — unmount this simulator to ring a physical phone.
-      </p>
-    </section>
+    <>
+      {hidden && (
+        <Button onClick={onShow} className="fixed right-4 bottom-24 z-40 rounded-full shadow-lg md:bottom-4">
+          <Smartphone /> Show test phone
+        </Button>
+      )}
+      <section
+        aria-label="Test phone"
+        className={cn(
+          "fixed inset-x-2 top-2 bottom-20 z-40 flex flex-col overflow-hidden rounded-3xl border-4 border-sidebar bg-background shadow-2xl",
+          "md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:h-[min(40rem,calc(100dvh-6rem))] md:w-90",
+          hidden && "pointer-events-none invisible",
+        )}
+      >
+        <header className="flex items-center gap-2 bg-sidebar py-1 pr-1 pl-4 text-sidebar-foreground">
+          <Smartphone className="size-4" aria-hidden />
+          <h2 className="flex-1 text-sm font-medium">Test phone</h2>
+          <Button variant="ghost" size="icon-sm" onClick={onHide} aria-label="Hide test phone" className="hover:bg-sidebar-accent hover:text-white"><ChevronDown /></Button>
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Switch off test phone" className="hover:bg-sidebar-accent hover:text-white"><X /></Button>
+        </header>
+        <iframe src={`/call?code=${encodeURIComponent(code)}&embedded=1`} allow="microphone; autoplay" className="min-h-0 w-full flex-1" title="Test phone" />
+      </section>
+    </>
   );
 }

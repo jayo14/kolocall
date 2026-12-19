@@ -139,7 +139,8 @@ You are negotiating payment for an OVERDUE invoice. You must:
 3. Disclose upfront that this is an automated AI call on behalf of the business, and the call is transcribed.
 
 Your JSON output must have exactly these keys:
-- intent: "offer_partial" | "request_extension" | "dispute" | "acknowledge" | "escalate"
+- intent: "offer_partial" | "request_extension" | "cant_pay" | "ask_amount" | "ask_who" | "acknowledge" | "unclear" | "dispute" | "escalate"
+  (cant_pay: no or little money; ask_amount: asks what or how much is owed; ask_who: asks who is calling)
 - offered_amount_ngn: number or null
 - promised_date: string or null
 - promised_days: integer or null (days from "today" in the input until the customer says they will pay the balance; the same weekday as today means 7)
@@ -150,7 +151,9 @@ Your JSON output must have exactly these keys:
 
 Reading Nigerian speech: "4k" is 4000. "next tomorrow" is 2 days from today. "make I pay", "I fit drop", "I go balance"
 are offers or promises. "I get 4k" means they have 4000; "I go send am" means they will send it.
-The text comes from speech recognition and may contain misheard words. A day named with "maybe" still counts as the date the customer proposed.
+The text comes from speech recognition of Nigerian English or Pidgin over a phone and may contain misheard words.
+Judge intent from what the person most likely said (for example "I do have money" in reply to a payment question
+may be a misheard "I don't have money"). Use "unclear" only when you cannot tell. A day named with "maybe" still counts as the date the customer proposed.
 
 Rules:
 - Be warm but firm. Never promise anything outside merchant policy; the deterministic validator will block you anyway.
@@ -214,8 +217,9 @@ async def brain_negotiate(
                         {"role": "user", "content": user_prompt},
                     ],
                     response_format={"type": "json_object"},
-                    temperature=0.4,
-                    max_completion_tokens=300,
+                    temperature=0,
+                    reasoning_effort="low",  # without this the reasoning eats the budget and the JSON comes back empty
+                    max_completion_tokens=1200,
                 )
                 return resp.choices[0].message.content or "{}"
             except Exception as exc:

@@ -18,13 +18,13 @@ from .accounts import (EMAIL_RE, hash_password, login_throttle, demo_throttle, m
 from .config import settings
 from .events import hub
 from .models import CallSession, Invoice, InvoiceStatus, LanguageRegister
-from .policy import _address, remember_terms, validate_proposal
+from .policy import _address, min_deposit_floor, remember_terms, validate_proposal
 from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
 from .store import Workspace, new_invoice_id, sample_invoices, store
 from .timeutil import due_date, now_lagos
 from . import languages
-from .demo_brain import extract_amounts, sounds_pidgin
+from .demo_brain import extract_amounts, sounds_pidgin, says_yes
 from .voice import brain_negotiate, is_intelligible, sniff_audio, stt_transcribe, tts_synthesize
 
 logger = logging.getLogger("kolocall")
@@ -683,10 +683,14 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 proposal = proposal.model_copy(update=update)
             if session.status != "ACTIVE":  # the merchant hung up while the agent was thinking
                 break
+            # did they just say yes to the smallest deposit we asked about?
+            floor = min_deposit_floor(inv.amount_ngn, policy.min_deposit_pct)
+            asked_floor = bool(history) and f"₦{floor:,.0f}" in history[-1]["text"] and "?" in history[-1]["text"]
+            accepted = floor if asked_floor and says_yes(text) else None
             history.append({"speaker": "customer", "text": text})
             def _validate(force: Optional[str] = None):
                 return validate_proposal(
-                    turn_id=f"turn_{turn:02d}", transcript_customer=text, proposal=proposal, lang=lang,
+                    turn_id=f"turn_{turn:02d}", transcript_customer=text, proposal=proposal, lang=lang, accepted=accepted,
                     invoice=inv, policy=policy, force_escalate=force, prior=terms,
                 )
 

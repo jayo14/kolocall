@@ -457,3 +457,20 @@ def test_being_unable_to_pay_is_not_a_refusal():
     from app.disputes import find_refusal
     for said in ("I no fit pay today", "I'm not paying the full amount today", "I will not pay everything now"):
         assert not find_refusal(said), said
+
+
+def test_having_no_money_gets_an_offer_not_didnt_catch_that(client):
+    cid, ws, cm = _open(client)
+    poor, yes = (m[-1] for m in _turns(ws, "I don't have much", "okay I can manage"))
+    floor = "₦22,500"  # half of the ₦45,000 sample invoice
+    assert floor in poor["text"] and "didn't" not in poor["text"]
+    assert floor in yes["text"] and yes["outcome"] is None  # amount agreed, a date is still needed
+    cm.__exit__(None, None, None)
+
+
+@pytest.mark.parametrize("said, amount", [("I fit pay half today", 22500.0), ("I can pay six thousand", 6000.0),
+                                          ("twenty five thousand", 25000.0)])
+def test_amounts_said_in_words(said, amount):
+    from app.demo_brain import extract_amounts
+    from app.policy import _HALF
+    assert (22500.0 if _HALF.search(said) else extract_amounts(said)[0]) == amount

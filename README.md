@@ -71,7 +71,7 @@ Merchants sign up at `/signup` (business name, email, password, collection rules
 
 - **Storage:** accounts and invoices live in Supabase Postgres. Run `supabase/accounts.sql` once in the Supabase SQL editor, then grant table access to `service_role` (`supabase/grant_service_role.sql`). If Supabase is not configured, the backend falls back to in-memory storage (data is lost on restart); `GET /health` shows which one is active under `storage`.
 - **Sessions:** the backend issues a signed 14-day token on signup/login (passwords are scrypt-hashed). Set `SESSION_SECRET` in `backend/.env` to control the signing key.
-- **Customer phone:** open `/call?code=XXXXXX` (the dashboard shows the code and a copy-link button) or type the code on `/call`. A phone only hears calls from the account it is paired with. Calls, transcripts and audio are never stored.
+- **Customer phone:** open `/call?code=XXXXXX` (the dashboard shows the code and a copy-link button) or type the code on `/call`. A phone only hears calls from the account it is paired with. The server never stores calls, transcripts or audio; the dashboard keeps the last 30 calls in the merchant's own browser.
 - **Demo sandbox:** `POST /auth/demo` creates an isolated demo merchant with 4 seeded invoices — no signup needed. Rate-limited to 12 creations per IP per 10 minutes.
 
 ---

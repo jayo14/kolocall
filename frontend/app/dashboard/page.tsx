@@ -9,7 +9,7 @@ import { Plus, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { EmbeddedPhone } from "@/components/call/embedded-phone";
 import { AddCustomerDialog } from "@/components/dashboard/add-customer-dialog";
-import { CallView, type CallInfo, type FeedItem } from "@/components/dashboard/call-view";
+import { CallView, type CallInfo, type FeedItem, type PastCall } from "@/components/dashboard/call-view";
 import { CustomersView } from "@/components/dashboard/customers-view";
 import { HomeView } from "@/components/dashboard/home-view";
 import { AccountMenu, AppSidebar, BottomNav, VIEWS, type View } from "@/components/dashboard/nav";
@@ -50,6 +50,9 @@ export default function Dashboard() {
   const [call, setCall] = useState<CallInfo | null>(null);
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [bars, setBars] = useState<number[]>(IDLE_BARS);
+  // recent calls stay in this browser only; the server never stores transcripts
+  const [history, setHistory] = useState<PastCall[]>([]);
+  const historyKey = useRef("");
   const [remindId, setRemindId] = useState<string | null>(null);
   const closeReminder = useCallback(() => setRemindId(null), []);
   const [settlement, setSettlement] = useState<Settlement | null>(null);
@@ -96,7 +99,7 @@ export default function Dashboard() {
       case "policy_update": setPolicy((x) => ({ ...x, ...p })); break;
       case "invoice_removed": setInvoices((list) => list.filter((i) => i.id !== p.invoice_id)); break;
       case "payment_received": toast.success(`Payment received · ${inr(p.amount_ngn)}`); break;
-      case "workspace_reset": setInvoices(p.invoices); setCall(null); setFeed([]); setSettlement(null); break;
+      case "workspace_reset": setInvoices(p.invoices); setCall(null); setFeed([]); setHistory([]); setSettlement(null); break;
       case "audio_level": {
         const now = performance.now();
         if (now - lastLevel.current < 60) break;
@@ -123,6 +126,25 @@ export default function Dashboard() {
   /* eslint-enable react-hooks/set-state-in-effect */
   // equalizer settles back to idle
   useEffect(() => { const t = setInterval(() => setBars((b) => b.map((v) => Math.max(0.05, v * 0.82))), 120); return () => clearInterval(t); }, []);
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!pairCode) return;
+    historyKey.current = `kolocall.calls.${pairCode}`;
+    try {
+      const saved = JSON.parse(localStorage.getItem(historyKey.current) || "[]") as PastCall[];
+      setHistory((h) => [...h, ...saved.filter((s) => !h.some((x) => x.call.call_id === s.call.call_id))]);
+    } catch {}
+  }, [pairCode]);
+  useEffect(() => {
+    if (!call) return;
+    setHistory((h) => {
+      const old = h.find((x) => x.call.call_id === call.call_id);
+      return [{ call, feed, at: old?.at ?? new Date().toISOString() }, ...h.filter((x) => x !== old)].slice(0, 30);
+    });
+  }, [call, feed]);
+  useEffect(() => { if (historyKey.current) localStorage.setItem(historyKey.current, JSON.stringify(history)); }, [history]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // ------------------------------------------------------------ actions
   const startCall = (id: string) => api("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: id }) }).catch((e) => toast.error(e.message));
@@ -224,7 +246,7 @@ export default function Dashboard() {
               onRemove={(inv) => setConfirm({ title: `Delete ${inv.customer_name}?`, body: `Their ${inr(inv.amount_ngn)} record will be removed for good.`, action: "Delete", run: () => removeInvoice(inv) })}
             />
           )}
-          {view === "calls" && <CallView call={call} feed={feed} bars={bars} settlement={settlement} onCloseSettlement={() => setSettlement(null)} onChooseCustomer={() => go("customers")} onEnd={endCall} />}
+          {view === "calls" && <CallView call={call} feed={feed} history={history} bars={bars} settlement={settlement} onCloseSettlement={() => setSettlement(null)} onChooseCustomer={() => go("customers")} onEnd={endCall} />}
           {view === "rules" && <RulesView policy={policy} example={invoices[0]?.amount_ngn ?? 10000} onChange={(patch) => setPolicy((p) => ({ ...p, ...patch }))} onCommit={commitPolicy} />}
           {view === "phone" && <PhoneView code={pairCode} testOn={phoneOn} onTestPhone={openPhone} />}
         </div>

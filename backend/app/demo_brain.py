@@ -31,8 +31,32 @@ def sounds_pidgin(text: str) -> bool:
 
 
 _HESITANT = ["no money", "never complete", "not complete", "wait", "later", "next time", "struggling", "hard", "no get"]
-_WORD_NUMS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10, "fifteen": 15,
-              "twenty": 20, "twenty five": 25, "thirty": 30, "forty": 40, "fifty": 50}
+_UNITS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+_WORD_NUMS = {w: n for n, w in enumerate(_UNITS + ["ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+                                                  "sixteen", "seventeen", "eighteen", "nineteen"], start=1)}
+for _n, _tens in enumerate(["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"], start=2):
+    _WORD_NUMS[_tens] = _n * 10
+    _WORD_NUMS.update({f"{_tens} {u}": _n * 10 + i for i, u in enumerate(_UNITS, start=1)})
+
+# What someone is getting at when they name no amount. Fixed replies are chosen from this.
+_INTENTS = {
+    "ask_who": re.compile(r"\b(who (is|be) (this|that)|who are you|who dey (call|talk)|who be you)\b", re.I),
+    "ask_amount": re.compile(r"\b(how much (do i|i dey|be|is it|am i|i owe)|what('?s| is) (it|this|the money) for"
+                             r"|wetin (i|be) (owe|am)|which money|what money)\b", re.I),
+    "cant_pay": re.compile(r"\b((don['’]?t|do not|no) (have|get) (\w+ ){0,2}(money|much|cash|funds|anything)"
+                           r"|no money|money (never|no) (complete|dey)|i['’]?m broke|i am broke"
+                           r"|(can['’]?t|cannot|can not) (pay|afford)|i no fit pay|i no get|not enough)\b", re.I),
+}
+_YES = re.compile(r"^\W*(yes|yeah|yep|okay|ok|sure|alright|oya|correct|i can|i fit|no problem|e dey okay)\b", re.I)
+_NOT_YES = re.compile(r"\b(not|can['’]?t|cannot|don['’]?t|no fit|no get|never|but)\b", re.I)
+
+
+def detect_intent(text: str) -> Optional[str]:
+    return next((name for name, rx in _INTENTS.items() if rx.search(text)), None)
+
+
+def says_yes(text: str) -> bool:
+    return bool(_YES.search(text)) and not _NOT_YES.search(text) and not extract_amounts(text)
 
 _AMOUNT = re.compile(
     r"(?:₦|ngn\s*|n\s?)?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|thousand|naira)?", re.IGNORECASE
@@ -115,7 +139,7 @@ def heuristic_proposal(transcript: str, invoice: Invoice, policy: MerchantPolicy
     elif days is not None:
         intent, sentiment = "request_extension", Sentiment.HESITANT
     else:
-        intent = "acknowledge"
+        intent = detect_intent(transcript) or "acknowledge"
         sentiment = Sentiment.HESITANT if hesitant else Sentiment.COOPERATIVE
     if amount is not None and hesitant and not dispute:
         sentiment = Sentiment.HESITANT if amount < invoice.amount_ngn * policy.min_deposit_pct / 100 else Sentiment.COOPERATIVE

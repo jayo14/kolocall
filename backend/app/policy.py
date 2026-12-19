@@ -10,10 +10,12 @@ from decimal import Decimal, ROUND_CEILING
 from typing import List
 
 from . import languages
-from .demo_brain import extract_amounts
+from .demo_brain import detect_intent, extract_amounts
 from .disputes import find_dispute, find_opt_out, find_refusal
 from .models import Invoice, LanguageRegister, MerchantPolicy, NegotiationProposal, PolicyAudit
 
+# "I can pay half" names an amount without saying a number
+_HALF = re.compile(r"\b(pay|drop|give|send|do|manage|balance)( you| am)? half\b|\bhalf (now|today|first|of (it|am|the money))\b", re.I)
 _HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle", "iya", "baba", "mama", "papa", "mummy", "daddy", "oga", "alhaji", "alhaja", "chief"}
 
 
@@ -79,6 +81,7 @@ def validate_proposal(
     force_escalate: str | None = None,
     prior: NegotiationProposal | None = None,
     lang: str = "en",
+    accepted: float | None = None,
 ) -> PolicyAudit:
     """`prior` holds terms already validated earlier in the same call, so a deposit
     named in one turn and a date named in the next add up to one deal."""
@@ -109,6 +112,11 @@ def validate_proposal(
     if note:
         reasons.append(note)
         proposal = proposal.model_copy(update={"offered_amount_ngn": None})
+    if proposal.offered_amount_ngn is None:
+        # a "yes" to the amount we just named, or "half": both are the customer's own words
+        named = accepted or (round(amount / 2, 2) if _HALF.search(transcript_customer) else None)
+        if named:
+            proposal = proposal.model_copy(update={"offered_amount_ngn": named})
     if prior is not None:
         said_amount = (proposal.offered_amount_ngn or 0) > 0
         said_date = proposal.promised_days is not None or bool(proposal.promised_date)
@@ -166,7 +174,7 @@ def validate_proposal(
         offered=offered, balance=balance or 0.0, is_commitment=is_commitment,
         paying_in_full=paying_in_full, over_ext=not within_ext,
         carried_offer=prior.offered_amount_ngn if prior else None,
-        lang=lang,
+        lang=lang, intent=detect_intent(transcript_customer) or proposal.intent,
     )
 
     # Outbound safety filter: never let a coercive/threatening/shaming reply reach TTS.
@@ -210,7 +218,7 @@ def remember_terms(prior: NegotiationProposal | None, audit: PolicyAudit) -> Neg
 
 
 def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_commitment,
-                 paying_in_full, over_ext, carried_offer=None, lang="en") -> str:
+                 paying_in_full, over_ext, carried_offer=None, lang="en", intent="") -> str:
     """Fixed, audited wording only, in the register the customer is using."""
     name = _address(invoice)
     biz = policy.business_name
@@ -296,7 +304,29 @@ def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_com
             f"Sorry {name}, I didn't get that. I have ₦{carried_offer:,.0f} today. "
             f"Which day can you clear the ₦{rest:,.0f} balance?",
         )
+    total = f"₦{invoice.amount_ngn:,.0f}"
+    least = f"₦{min_deposit_floor(invoice.amount_ngn, policy.min_deposit_pct):,.0f}"
+    if intent == "ask_who":
+        return say(
+            f"I be KoloCall, automated assistant for {biz}. I dey call about your {total}. How much you fit pay today?",
+            f"I'm KoloCall, an automated assistant for {biz}, calling about your {total}. How much can you pay today?",
+        )
+    if intent == "ask_amount":
+        return say(
+            f"Na {total} for {invoice.item_description.lower()}, {name}. You fit start with {least} today?",
+            f"It's {total} for {invoice.item_description.lower()}, {name}. Can you start with {least} today?",
+        )
+    if intent == "cant_pay":
+        return say(
+            f"I understand, {name}, things no easy. You no need pay everything now. You fit manage {least} today?",
+            f"I understand, {name}. You don't have to pay it all today. Can you manage {least} now?",
+        )
+    if intent == "request_extension":
+        return say(
+            f"We fit arrange time for the balance, {name}. But something first: you fit pay {least} today?",
+            f"We can arrange time for the balance, {name}. Can you pay {least} today first?",
+        )
     return say(
-        f"Sorry {name}, I no catch that. Out of the ₦{invoice.amount_ngn:,.0f}, how much you fit pay today?",
-        f"Sorry {name}, I didn't get that. Out of the ₦{invoice.amount_ngn:,.0f}, how much can you pay today?",
+        f"Sorry {name}, I no catch that. You fit pay {least} today? Or tell me how much you fit pay today.",
+        f"Sorry {name}, I didn't catch that. Can you pay {least} today? Or tell me how much you can pay.",
     )

@@ -14,6 +14,8 @@ export type FeedItem =
   | { kind: "trace"; trace: PolicyTrace; id: number };
 export interface CallInfo { call_id: string; invoice_id: string; customer_name: string; amount_ngn: number; item_description: string; status: string }
 
+export interface PastCall { call: CallInfo; feed: FeedItem[]; at: string }
+
 const STATE: Record<string, string> = {
   RINGING: "Ringing…", ACTIVE: "Talking now", PROMISED: "Deal agreed", ESCALATED: "Needs you",
   COMPLETED: "Call ended", DECLINED: "They declined", MISSED: "No answer",
@@ -23,6 +25,7 @@ const MOOD: Record<string, string> = { COOPERATIVE: "friendly", HESITANT: "unsur
 interface CallProps {
   call: CallInfo | null;
   feed: FeedItem[];
+  history: PastCall[];
   bars: number[];
   settlement: Settlement | null;
   onCloseSettlement: () => void;
@@ -30,7 +33,7 @@ interface CallProps {
   onEnd: (callId: string) => void;
 }
 
-export function CallView({ call, feed, bars, settlement, onCloseSettlement, onChooseCustomer, onEnd }: CallProps) {
+export function CallView({ call, feed, history, bars, settlement, onCloseSettlement, onChooseCustomer, onEnd }: CallProps) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (feed.length) end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [feed]);
   const mood = [...feed].reverse().find((f) => f.kind === "trace");
@@ -47,6 +50,7 @@ export function CallView({ call, feed, bars, settlement, onCloseSettlement, onCh
           </CardHeader>
           <CardContent><Button onClick={onChooseCustomer}>Choose who to call</Button></CardContent>
         </Card>
+        <PreviousCalls calls={history} />
       </div>
     );
   }
@@ -73,24 +77,7 @@ export function CallView({ call, feed, bars, settlement, onCloseSettlement, onCh
       </Card>
 
       <div className="space-y-3" aria-live="polite">
-        {feed.map((f) =>
-          f.kind === "trace" ? (
-            <div key={f.id} className="slide-in flex flex-col items-center gap-1 text-center">
-              <VerdictPill verdict={f.trace.verdict} agreed={f.trace.is_commitment} />
-              <details className="w-full text-xs text-muted-foreground">
-                <summary className="mx-auto w-fit cursor-pointer rounded px-2 py-1">Why?</summary>
-                {f.trace.reasons.map((r, i) => <p key={i} className="py-0.5">{r}</p>)}
-              </details>
-            </div>
-          ) : (
-            <div key={f.id} className={cn("slide-in flex", f.kind === "customer" ? "justify-end" : "justify-start")}>
-              <div className={cn("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words", f.kind === "customer" ? "rounded-br-sm bg-secondary" : "rounded-bl-sm border bg-card")}>
-                <p className="mb-0.5 text-xs font-semibold text-muted-foreground">{f.kind === "customer" ? call.customer_name : "KoloCall"}</p>
-                {f.text}
-              </div>
-            </div>
-          ),
-        )}
+        <Transcript feed={feed} name={call.customer_name} />
       </div>
 
       {/* stays on screen however long the conversation gets */}
@@ -108,6 +95,51 @@ export function CallView({ call, feed, bars, settlement, onCloseSettlement, onCh
       )}
       {settlement && <WhatsAppSettlementCard s={settlement} onClose={onCloseSettlement} />}
       <div ref={end} />
+      <PreviousCalls calls={history.filter((h) => h.call.call_id !== call.call_id)} />
     </div>
+  );
+}
+
+function Transcript({ feed, name }: { feed: FeedItem[]; name: string }) {
+  return feed.map((f) =>
+    f.kind === "trace" ? (
+      <div key={f.id} className="slide-in flex flex-col items-center gap-1 text-center">
+        <VerdictPill verdict={f.trace.verdict} agreed={f.trace.is_commitment} />
+        <details className="w-full text-xs text-muted-foreground">
+          <summary className="mx-auto w-fit cursor-pointer rounded px-2 py-1">Why?</summary>
+          {f.trace.reasons.map((r, i) => <p key={i} className="py-0.5">{r}</p>)}
+        </details>
+      </div>
+    ) : (
+      <div key={f.id} className={cn("slide-in flex", f.kind === "customer" ? "justify-end" : "justify-start")}>
+        <div className={cn("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words", f.kind === "customer" ? "rounded-br-sm bg-secondary" : "rounded-bl-sm border bg-card")}>
+          <p className="mb-0.5 text-xs font-semibold text-muted-foreground">{f.kind === "customer" ? name : "KoloCall"}</p>
+          {f.text}
+        </div>
+      </div>
+    ),
+  );
+}
+
+function PreviousCalls({ calls }: { calls: PastCall[] }) {
+  if (!calls.length) return null;
+  return (
+    <section className="space-y-2 pt-4" aria-label="Previous calls">
+      <h2 className="font-display text-base font-semibold">Previous calls</h2>
+      {calls.map(({ call, feed, at }) => (
+        <details key={call.call_id} className="rounded-xl border bg-card">
+          <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold">{call.customer_name}</span>
+              <span className="block text-xs text-muted-foreground">
+                <span className="num">{inr(call.amount_ngn)}</span> · {new Date(at).toLocaleString("en-NG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+              </span>
+            </span>
+            <span className="shrink-0 text-xs font-semibold">{STATE[call.status] ?? call.status}</span>
+          </summary>
+          <div className="space-y-3 border-t p-3"><Transcript feed={feed} name={call.customer_name} /></div>
+        </details>
+      ))}
+    </section>
   );
 }

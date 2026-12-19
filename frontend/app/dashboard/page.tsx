@@ -107,7 +107,8 @@ export default function Dashboard() {
   useEffect(() => { if (session.get()) setAuthed(true); else router.replace("/login"); }, [router]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    setPhoneOn(params.get("demo") === "1"); // judges start with the test phone open
+    setPhoneOn(params.get("demo") === "1"); // judges start with the test phone ready
+    setPhoneHidden(window.innerWidth < 768); // on small screens it would cover the whole dashboard
     const fromHash = () => setView(VIEWS.find((v) => `#${v.id}` === window.location.hash)?.id ?? "home");
     fromHash();
     window.addEventListener("hashchange", fromHash);
@@ -189,7 +190,7 @@ export default function Dashboard() {
           <Link href="/" aria-label="KoloCall home" className="rounded-lg md:hidden"><LogoMark /></Link>
           <h1 className="font-display min-w-0 flex-1 truncate text-lg font-semibold md:text-xl">{VIEWS.find((v) => v.id === view)?.title}</h1>
           {link !== "live" && <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground"><WifiOff className="size-4" aria-hidden /> Reconnecting…</span>}
-          {(view === "home" || view === "customers") && <Button onClick={() => setAdding(true)} className="max-sm:hidden"><Plus /> Add customer</Button>}
+          {view === "home" && <Button onClick={() => setAdding(true)} className="max-sm:hidden"><Plus /> Add customer</Button>}
           <AccountMenu
             onDemo={() => { setFailSafe(true); go("calls"); }}
             onLogout={logout}
@@ -232,7 +233,7 @@ export default function Dashboard() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => confirm?.run()}>{confirm?.action}</AlertDialogAction>
+            <AlertDialogAction variant="destructive" onClick={() => confirm?.run()}>{confirm?.action}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

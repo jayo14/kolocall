@@ -316,7 +316,7 @@ export default function CallPage() {
         <LogoMark className="mb-6 h-20 w-20" />
         <h1 className="text-2xl font-bold">KoloCall Receiver</h1>
         <p className="mt-2 max-w-xs text-sm text-slate-600">
-          Paired with code <b className="num text-ink">{pair}</b>. Go online, then press <b className="text-ink">Call now</b> on the dashboard.
+          Paired with code <b className="num text-ink">{pair}</b>. Go online, then press <b className="text-ink">Call</b> on the dashboard.
         </p>
         <button onClick={goOnline} className="mt-8 h-14 w-full rounded-2xl bg-lime-400 text-base font-semibold text-ink active:scale-[.98]">
           Go online &amp; enable ringtone
@@ -334,7 +334,7 @@ export default function CallPage() {
           <Phone className="h-9 w-9 text-navy-700" />
         </div>
         <h1 className="text-xl font-semibold">Waiting for a call…</h1>
-        <p className="mt-2 text-sm text-slate-600">{notice ?? "Press Call Now on the dashboard."}</p>
+        <p className="mt-2 text-sm text-slate-600">{notice ?? "Press Call on the dashboard."}</p>
         <ResponsibleAIBanner compact />
       </main>
     );

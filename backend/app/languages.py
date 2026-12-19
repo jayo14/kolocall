@@ -38,11 +38,12 @@ def detect(text: str) -> Optional[str]:
     return best if scores[best] >= 2 else None
 
 
-_ASKED = {"yo": r"\byoruba\b", "ha": r"\bhausa\b", "ig": r"\b(igbo|ibo)\b"}
+_ASKED = {"pcm": r"\b(pidgin|pigin|pijin|pidgeon|broken)\b", "en": r"\b(english|oyinbo)\b",
+          "yo": r"\byoruba\b", "ha": r"\bhausa\b", "ig": r"\b(igbo|ibo)\b"}
 
 
 def requested(text: str) -> Optional[str]:
-    """The customer names a language: "speak Yoruba", "Hausa abeg"."""
+    """The customer names a language: "speak Yoruba", "Hausa abeg", "Pidgin", "English"."""
     t = fold(text)
     if len(t.split()) > 6:  # a long sentence that merely mentions a language is not a request
         return None
@@ -94,7 +95,7 @@ _RELATIVE = {
     "ig": {r"nwanne echi": 2, r"echi": 1, r"izu (ozo|na-abia)": 7},
 }
 _WEEKDAY_WORDS = {  # Monday first
-    "yo": [r"ojo aje", r"(ojo )?isegun", r"ojoru", r"ojobo", r"ojo eti", r"(ojo )?abameta", r"(ojo )?aiku"],
+    "yo": [r"ojo aj[ei]", r"(ojo )?isegun", r"ojoru", r"ojobo", r"ojo eti", r"(ojo )?abameta", r"(ojo )?aiku"],
     "ha": [r"litinin", r"talata", r"laraba", r"alhamis", r"juma'?a", r"asabar", r"lahadi"],
     "ig": [r"monde", r"tuzdee?|tiuzdee?", r"wenezdee?", r"tozdee?", r"fraidee?", r"satodee?", r"sonde"],
 }

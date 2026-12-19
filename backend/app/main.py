@@ -18,13 +18,13 @@ from .accounts import (EMAIL_RE, hash_password, login_throttle, demo_throttle, m
 from .config import settings
 from .events import hub
 from .models import CallSession, Invoice, InvoiceStatus, LanguageRegister
-from .policy import _address, min_deposit_floor, remember_terms, validate_proposal
+from .policy import _address, min_deposit_floor, rephrase, remember_terms, validate_proposal
 from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
 from .store import Workspace, new_invoice_id, sample_invoices, store
 from .timeutil import due_date, now_lagos
 from . import languages
-from .demo_brain import extract_amounts, sounds_pidgin, says_yes
+from .demo_brain import extract_amounts, sounds_pidgin, says_yes, agrees
 from .voice import brain_negotiate, is_intelligible, sniff_audio, stt_transcribe, tts_synthesize
 
 logger = logging.getLogger("kolocall")
@@ -197,7 +197,7 @@ async def health():
         "status": "ok",
         "service": "kolocall-backend",
         "storage": store.repo.name,
-        "stt": "groq/whisper-large-v3-turbo" if settings.groq_api_key else "typed-input only (no GROQ_API_KEY)",
+        "stt": "elevenlabs/scribe_v3" if settings.elevenlabs_api_key else "groq/whisper-large-v3" if settings.groq_api_key else "typed-input only (no GROQ_API_KEY)",
         "brain": "groq/gpt-oss-120b" if settings.groq_api_key else "offline heuristic brain",
         "tts": "elevenlabs" if settings.elevenlabs_api_key else "browser speechSynthesis",
         "realtime": "supabase+websocket" if settings.supabase_url and settings.supabase_service_role_key else "websocket",
@@ -340,7 +340,7 @@ def _ring_payload(wk: Workspace, c: CallSession) -> dict:
 class ClientFrame(BaseModel):
     """Every text frame the phone may send; anything else is rejected by validation."""
     type: Literal["text", "level", "end", "language"]
-    lang: Literal["en", "yo", "ha", "ig"] = "en"  # "en" covers English and Pidgin
+    lang: Literal["en", "pcm", "yo", "ha", "ig"] = "en"
     text: str = Field(default="", max_length=600)
     v: float = Field(default=0.0, ge=0.0, le=1.0)
     who: Literal["customer", "agent"] = "customer"
@@ -539,7 +539,7 @@ def _greeting(inv: Invoice, policy) -> str:
     # Short on purpose: the customer is waiting for it, and a long one takes long to voice.
     return (
         f"Hello {_address(inv)}, this is KoloCall, an automated assistant for {policy.business_name}. "
-        f"This call is transcribed. Say \"stop\" or \"human\" any time, or Yoruba, Hausa or Igbo to change language. "
+        f"This call is transcribed. Say \"stop\" or \"human\" any time, or Pidgin, Yoruba, Hausa or Igbo to change language. "
         f"Your ₦{inv.amount_ngn:,.0f} for {inv.item_description.lower()} is {inv.days_overdue} days late. "
         f"How much can you pay today?"
     )
@@ -594,13 +594,16 @@ async def call_websocket(ws: WebSocket, call_id: str):
 
     async def switch_to(new: str) -> None:
         nonlocal lang, pidgin_call
-        lang, pidgin_call = new, False
-        line = (languages.say(new, "switch", name=inv.customer_name.split()[0], amount=float(inv.amount_ngn))
-                if new in languages.LOCAL else
-                f"No wahala. We fit continue. Out of the ₦{inv.amount_ngn:,.0f}, how much you fit pay today?")
+        lang, pidgin_call = ("en" if new == "pcm" else new), new == "pcm"
+        if new in languages.LOCAL:
+            line = languages.say(new, "switch", name=inv.customer_name.split()[0], amount=float(inv.amount_ngn))
+        elif new == "pcm":
+            line = f"No wahala, we fit talk Pidgin. Out of the ₦{inv.amount_ngn:,.0f}, how much you fit pay today?"
+        else:
+            line = f"Okay, we can continue in English. Out of the ₦{inv.amount_ngn:,.0f}, how much can you pay today?"
         history.append({"speaker": "agent", "text": line})
         await hub.publish(wk.mid, "transcript", {"call_id": call_id, "turn": turn, "speaker": "agent", "text": line})
-        await _speak(ws, line, lang=new, final=False)
+        await _speak(ws, line, pidgin=pidgin_call, lang=lang, final=False)
 
     try:
         while True:
@@ -660,7 +663,8 @@ async def call_websocket(ws: WebSocket, call_id: str):
             await ws.send_text(json.dumps({"type": "customer", "text": text}))
 
             asked = languages.requested(text)
-            if asked and asked != lang:  # "speak Yoruba" is a request, not an offer
+            current = "pcm" if lang == "en" and pidgin_call else lang
+            if asked and asked != current:  # "speak Yoruba" is a request, not an offer
                 await switch_to(asked)
                 continue
             if lang == "en":
@@ -669,6 +673,13 @@ async def call_websocket(ws: WebSocket, call_id: str):
             proposal, _ = await brain_negotiate(
                 transcript_customer=text, invoice=inv, policy=policy, conversation_history=history,
             )
+            # follow the customer between languages; short or number-only answers are too little to go on
+            if len(text.split()) >= 3:
+                if lang == "en" and proposal.language in languages.LOCAL:
+                    lang = proposal.language
+                elif (lang in languages.LOCAL and proposal.language in ("en", "pcm")
+                        and not languages.detect(text) and not languages.word_amounts(text)):
+                    lang, pidgin_call = "en", proposal.language == "pcm"
             pidgin_call = pidgin_call or sounds_pidgin(text) or proposal.language_register == LanguageRegister.PIDGIN_EN_MIX
             if pidgin_call:
                 proposal.language_register = LanguageRegister.PIDGIN_EN_MIX
@@ -686,7 +697,8 @@ async def call_websocket(ws: WebSocket, call_id: str):
             # did they just say yes to the smallest deposit we asked about?
             floor = min_deposit_floor(inv.amount_ngn, policy.min_deposit_pct)
             asked_floor = bool(history) and f"₦{floor:,.0f}" in history[-1]["text"] and "?" in history[-1]["text"]
-            accepted = floor if asked_floor and says_yes(text) else None
+            yes = says_yes(text) or (proposal.intent == "agree" and agrees(text))
+            accepted = floor if asked_floor and yes else None
             history.append({"speaker": "customer", "text": text})
             def _validate(force: Optional[str] = None):
                 return validate_proposal(
@@ -708,6 +720,9 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 blocked = 0
             if not audit.is_commitment:
                 stalled += 1
+            last_said = next((h["text"] for h in reversed(history) if h["speaker"] == "agent"), "")
+            if lang == "en" and audit.verdict == "PASS" and audit.agent_reply_text == last_said:
+                audit.agent_reply_text = rephrase(inv, policy, pidgin_call)
             latency_ms = int((time.perf_counter() - t0) * 1000)
 
             trace = audit.model_dump(mode="json")

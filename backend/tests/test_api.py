@@ -371,7 +371,7 @@ def test_agent_switches_to_pidgin_at_once_and_stays_there(client):
     cid, ws, cm = _open(client)
     first, second = _turns(ws, "I no too guide now", "hmm, let me think about it")
     assert "I no catch that" in first[-1]["text"]
-    assert "I no catch that" in second[-1]["text"]
+    assert "Make we do am simple" in second[-1]["text"]  # still Pidgin, not the same line again
     cm.__exit__(None, None, None)
 
 
@@ -474,3 +474,21 @@ def test_amounts_said_in_words(said, amount):
     from app.demo_brain import extract_amounts
     from app.policy import _HALF
     assert (22500.0 if _HALF.search(said) else extract_amounts(said)[0]) == amount
+
+
+def test_saying_pidgin_or_english_switches_back(client):
+    cid, ws, cm = _open(client)
+    ws.send_text(json.dumps({"type": "language", "lang": "yo"}))
+    ws.receive_text()
+    (msgs,) = _turns(ws, "pigin")
+    assert msgs[-1]["lang"] == "en" and "Pidgin" in msgs[-1]["text"]
+    (msgs,) = _turns(ws, "english")
+    assert msgs[-1]["lang"] == "en" and "English" in msgs[-1]["text"]
+    cm.__exit__(None, None, None)
+
+
+def test_the_same_reply_is_not_repeated(client):
+    cid, ws, cm = _open(client)
+    first, second = _turns(ws, "let me translate it", "hmm that thing")
+    assert first[-1]["text"] != second[-1]["text"] and "?" in second[-1]["text"]
+    cm.__exit__(None, None, None)

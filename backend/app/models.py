@@ -71,6 +71,7 @@ class NegotiationProposal(BaseModel):
     sentiment: Sentiment = Sentiment.COOPERATIVE
     language_register: LanguageRegister = LanguageRegister.MIXED
     reply_text: str
+    language: Optional[str] = None  # what the customer is speaking: en, pcm, yo, ha or ig
 
 
 class PolicyAudit(BaseModel):

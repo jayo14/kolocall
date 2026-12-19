@@ -82,7 +82,26 @@ _OPT_OUT = (
 _OPT_OUT_RE = re.compile("|".join(re.escape(p) for p in _OPT_OUT), re.I)
 
 
+# The greeting tells people to say "stop"; on its own or in a sentence, that is enough.
+_STOP_RE = re.compile(r"\bstop\b", re.I)
+
+# Refusing to pay, or saying the goods came late or not at all, goes to the owner.
+# "I no fit pay today" is an inability to pay, not a refusal, so it is not matched.
+_REFUSAL_RE = re.compile(
+    r"\b((i ?['’]?m|i am|we are) not paying(?! (the )?(full|all|everything|today|now|more|that))"
+    r"|i (will not|won['’]?t) pay(?! (the )?(full|all|everything|today|now|more|that))"
+    r"|i no (go|dey) pay(?! (the )?(full|all|everything|today|now|more|that))"
+    r"|(didn['’]?t|did not|never|no) (deliver|supply|bring (am|it|them))"
+    r"|deliver(ed)? (very )?late|late delivery)\b",
+    re.I,
+)
+
+
+def find_refusal(text: str) -> bool:
+    return bool(_REFUSAL_RE.search(text or ""))
+
+
 def find_opt_out(text: str) -> bool:
     """Return True if the customer asks to stop being called or speak to a human."""
     folded = languages.fold(text or "")
-    return bool(_OPT_OUT_RE.search(folded)) or any(p in folded for p in languages.OPT_OUT)
+    return bool(_OPT_OUT_RE.search(folded) or _STOP_RE.search(folded)) or any(p in folded for p in languages.OPT_OUT)

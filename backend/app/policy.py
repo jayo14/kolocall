@@ -11,10 +11,10 @@ from typing import List
 
 from . import languages
 from .demo_brain import extract_amounts
-from .disputes import find_dispute, find_opt_out
+from .disputes import find_dispute, find_opt_out, find_refusal
 from .models import Invoice, LanguageRegister, MerchantPolicy, NegotiationProposal, PolicyAudit
 
-_HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle"}
+_HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle", "iya", "baba", "mama", "papa", "mummy", "daddy", "oga", "alhaji", "alhaja", "chief"}
 
 
 _FULL_PAYMENT = re.compile(r"\b(in full|full (amount|payment)|everything|all of it|the whole|entire)\b", re.I)
@@ -87,6 +87,14 @@ def validate_proposal(
     if force_escalate:
         verdict = "ESCALATED"
         reasons.append(force_escalate)
+
+    # Asking for a person, or refusing to pay, always ends with the owner, whatever the model thinks.
+    if verdict != "ESCALATED" and find_opt_out(transcript_customer):
+        verdict = "ESCALATED"
+        reasons.append("customer asked to stop or to speak to a person")
+    elif verdict != "ESCALATED" and find_refusal(transcript_customer):
+        verdict = "ESCALATED"
+        reasons.append("customer refused to pay or complained about delivery")
 
     # Dispute escalation: forced regardless of the LLM's tone.
     hit = find_dispute(transcript_customer, policy.dispute_keywords)

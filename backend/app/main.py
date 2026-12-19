@@ -18,7 +18,7 @@ from .accounts import (EMAIL_RE, hash_password, login_throttle, demo_throttle, m
 from .config import settings
 from .events import hub
 from .models import CallSession, Invoice, InvoiceStatus, LanguageRegister
-from .policy import remember_terms, validate_proposal
+from .policy import _address, remember_terms, validate_proposal
 from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
 from .store import Workspace, new_invoice_id, sample_invoices, store
@@ -365,6 +365,7 @@ async def start_call(req: StartCallRequest, wk: Workspace = Depends(current_ws))
                        policy_snapshot=wk.policy.model_copy(deep=True))
     wk.calls[call.id] = call
     wk.history[call.id] = []
+    _greeting_audio[call.id] = asyncio.create_task(_voice(_greeting(inv, call.policy_snapshot)))
     inv.status = InvoiceStatus.RINGING
     await hub.publish(wk.mid, "call_ringing", _ring_payload(wk, call))
     await _push_invoice(wk, inv)
@@ -385,6 +386,7 @@ async def _finish(wk: Workspace, call: CallSession, status: str) -> None:
     if call.status in ("PROMISED", "ESCALATED"):
         return
     call.status = status
+    _greeting_audio.pop(call.id, None)
     if inv.status in (InvoiceStatus.RINGING, InvoiceStatus.NEGOTIATING):
         inv.status = InvoiceStatus.OVERDUE
     event = {"DECLINED": "call_declined", "MISSED": "call_ended"}.get(status, "call_ended")
@@ -523,9 +525,10 @@ async def reset_all(wk: Workspace = Depends(current_ws)):
 
 
 # --------------------------------------------------------------------------- call audio socket
-async def _speak(ws: WebSocket, text: str, pidgin: bool = False, lang: str = "en", **extra) -> None:
+async def _speak(ws: WebSocket, text: str, pidgin: bool = False, lang: str = "en",
+                 ready: Optional[asyncio.Task] = None, **extra) -> None:
     """Send agent text, then audio bytes if ElevenLabs produced any (else the client uses speechSynthesis)."""
-    audio = await tts_synthesize(text, pidgin, lang)
+    audio = await (ready or _voice(text, pidgin, lang))
     extra["lang"] = lang
     await ws.send_text(json.dumps({"type": "agent", "text": text, "speak": "audio" if audio else "browser", **extra}))
     if audio:
@@ -533,14 +536,25 @@ async def _speak(ws: WebSocket, text: str, pidgin: bool = False, lang: str = "en
 
 
 def _greeting(inv: Invoice, policy) -> str:
-    name = inv.customer_name.split()[-1] if inv.customer_name.lower().startswith("sister") else inv.customer_name.split()[0]
+    # Short on purpose: the customer is waiting for it, and a long one takes long to voice.
     return (
-        f"Hello {name}, good day! This is KoloCall, an automated assistant calling for {policy.business_name}. "
-        f"This call is transcribed so your payment plan can be recorded. You can say \"stop\" or \"human\" at any time "
-        f"to end the call and speak directly with the business. "
-        f"Your ₦{inv.amount_ngn:,.0f} invoice for {inv.item_description.lower()} is {inv.days_overdue} days overdue. "
-        f"How much can you pay today, and when can you clear the balance?"
+        f"Hello {_address(inv)}, this is KoloCall, an automated assistant for {policy.business_name}. "
+        f"This call is transcribed. Say \"stop\" or \"human\" any time, or Yoruba, Hausa or Igbo to change language. "
+        f"Your ₦{inv.amount_ngn:,.0f} for {inv.item_description.lower()} is {inv.days_overdue} days late. "
+        f"How much can you pay today?"
     )
+
+
+_greeting_audio: dict[str, asyncio.Task] = {}  # voiced while the phone is still ringing
+TTS_BUDGET_S = 7  # past this the phone reads the line itself rather than leave silence
+
+
+async def _voice(text: str, pidgin: bool = False, lang: str = "en") -> Optional[bytes]:
+    try:
+        return await asyncio.wait_for(tts_synthesize(text, pidgin, lang), TTS_BUDGET_S)
+    except asyncio.TimeoutError:
+        logger.warning("Voice took longer than %ss; the phone will speak instead", TTS_BUDGET_S)
+        return None
 
 
 @app.websocket("/ws/call/{call_id}")
@@ -570,7 +584,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
     greeting = _greeting(inv, policy)
     history.append({"speaker": "agent", "text": greeting})
     await hub.publish(wk.mid, "transcript", {"call_id": call_id, "turn": 0, "speaker": "agent", "text": greeting})
-    await _speak(ws, greeting, final=False)
+    await _speak(ws, greeting, ready=_greeting_audio.pop(call_id, None), final=False)
 
     turn, blocked, stalled = 0, 0, 0
     terms = None  # deposit/date already accepted in this call

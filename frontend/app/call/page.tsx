@@ -10,18 +10,12 @@ import { ResponsibleAIBanner } from "@/components/dashboard/responsible-ai-banne
 
 type Stage = "STANDBY" | "IDLE" | "INCOMING" | "ACTIVE" | "ENDED";
 interface Ring { join_token: string; call_id: string; customer_name: string; amount_ngn: number; item_description: string; business_name: string }
-interface Bubble { who: "agent" | "customer"; text: string; tag?: string }
 
-const QUICK = [
-  "Omo, money never complete o, I fit drop 25,000 today then balance in 4 days",
-  "I go only pay 10k total, or I no pay at all, delivery delayed",
-];
 const BARS = 28;
 
 export default function CallPage() {
   const [stage, setStage] = useState<Stage>("STANDBY");
   const [ring, setRing] = useState<Ring | null>(null);
-  const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [bars, setBars] = useState<number[]>(Array(BARS).fill(0.06));
   const [secs, setSecs] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -41,7 +35,6 @@ export default function CallPage() {
   const streamRef = useRef<MediaStream | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const vadRef = useRef<ReturnType<typeof createVad> | null>(null);
-  const audioEl = useRef<HTMLAudioElement | null>(null);
   const ringEl = useRef<HTMLAudioElement | null>(null);
   const stopSpeech = useRef<(() => void) | null>(null);
   const pendingFinal = useRef<{ final: boolean; outcome: string | null } | null>(null);
@@ -51,7 +44,6 @@ export default function CallPage() {
   const thinkingRef = useRef(false);
   const mutedRef = useRef(false);
   const lastLevelSent = useRef(0);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
@@ -65,14 +57,13 @@ export default function CallPage() {
   /* eslint-enable react-hooks/set-state-in-effect */
   useEffect(() => { stageRef.current = stage; }, [stage]);
   useEffect(() => { mutedRef.current = muted; streamRef.current?.getAudioTracks().forEach((t) => (t.enabled = !muted)); }, [muted]);
-  useEffect(() => { scrollRef.current?.scrollTo({ top: 1e6, behavior: "smooth" }); }, [bubbles]);
 
   // ---------------------------------------------------------------- ringing
   const onRing = useCallback((r: Ring) => {
     if (stageRef.current === "ACTIVE" || stageRef.current === "INCOMING") return;
     ringRef.current = r;
     setRing(r);
-    setBubbles([]); setSecs(0); setOutcome(null); setNotice(null);
+    setSecs(0); setOutcome(null); setNotice(null);
     setStage("INCOMING");
   }, []);
 
@@ -137,7 +128,6 @@ export default function CallPage() {
   const teardown = useCallback(() => {
     vadRef.current?.stop(); vadRef.current = null;
     stopSpeech.current?.(); stopSpeech.current = null;
-    if (audioEl.current) { audioEl.current.pause(); audioEl.current.src = ""; }
     streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null;
     const ws = wsRef.current; wsRef.current = null;
     if (ws && ws.readyState === WebSocket.OPEN) { try { ws.send(JSON.stringify({ type: "end" })); } catch {} }
@@ -168,12 +158,19 @@ export default function CallPage() {
     if (p?.final) { pendingFinal.current = null; setTimeout(() => finish(p.outcome), 900); }
   }, [finish]);
 
-  const playAudio = useCallback((blob: Blob) => {
-    const el = audioEl.current; if (!el) return agentDone();
-    el.src = URL.createObjectURL(blob);
-    el.onended = agentDone;
-    el.onerror = agentDone;
-    el.play().catch(agentDone);
+  const playAudio = useCallback(async (blob: Blob, text: string) => {
+    const speakInstead = () => { stopSpeech.current = speakWithBrowser(text, agentDone); };
+    const ctx = ctxRef.current;
+    if (!ctx) return speakInstead();
+    try {
+      await ctx.resume();
+      const source = ctx.createBufferSource();
+      source.buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
+      source.connect(ctx.destination);
+      source.onended = agentDone;
+      stopSpeech.current = () => { source.onended = null; source.stop(); };
+      source.start();
+    } catch { speakInstead(); }
   }, [agentDone]);
 
   const waitingAudioFor = useRef<string | null>(null);
@@ -201,8 +198,11 @@ export default function CallPage() {
   const accept = async () => {
     const r = ringRef.current; if (!r) return;
     navigator.vibrate?.(0);
-    setStage("ACTIVE"); setSecs(0); setLang("en"); setBubbles([]); setOutcome(null); pendingFinal.current = null;
-    audioEl.current?.play().catch(() => {}); // unlock <audio> inside the tap gesture
+    setStage("ACTIVE"); setSecs(0); setLang("en"); setOutcome(null); pendingFinal.current = null;
+    // inside the tap: unlock the phone's own voice and the audio context before anything is awaited
+    window.speechSynthesis?.speak(new SpeechSynthesisUtterance(" "));
+    ctxRef.current ??= new AudioContext();
+    void ctxRef.current.resume();
 
     // microphone (optional: typed replies still work if denied)
     let analyser: AnalyserNode | null = null;
@@ -224,18 +224,16 @@ export default function CallPage() {
     wsRef.current = ws;
     ws.onclose = () => { if (wsRef.current === ws && stageRef.current === "ACTIVE") finish(null); };
     ws.onmessage = (ev) => {
-      if (typeof ev.data !== "string") { if (waitingAudioFor.current) { playAudio(ev.data as Blob); waitingAudioFor.current = null; } return; }
+      if (typeof ev.data !== "string") { if (waitingAudioFor.current) { void playAudio(ev.data as Blob, waitingAudioFor.current); waitingAudioFor.current = null; } return; }
       const m = JSON.parse(ev.data);
-      if (m.type === "customer") setBubbles((b) => [...b, { who: "customer", text: m.text }]);
-      else if (m.type === "thinking") { thinkingRef.current = true; setAgentState("thinking"); }
+      if (m.type === "thinking") { thinkingRef.current = true; setAgentState("thinking"); }
       else if (m.type === "ignored") { thinkingRef.current = false; setAgentState("listening"); }
       else if (m.type === "stt_unavailable") {
         thinkingRef.current = false; setAgentState("listening"); setShowType(true);
-        setNotice("Speech-to-text is offline. Type your reply instead.");
+        setNotice("We cannot hear you right now. Type your reply instead.");
       } else if (m.type === "agent") {
         if (m.lang) setLang(m.lang);
         thinkingRef.current = false; speakingRef.current = true; setAgentState("speaking");
-        setBubbles((b) => [...b, { who: "agent", text: m.text, tag: m.verdict }]);
         pendingFinal.current = { final: !!m.final, outcome: m.outcome ?? null };
         if (m.speak === "audio") waitingAudioFor.current = m.text;
         else stopSpeech.current = speakWithBrowser(m.text, agentDone);
@@ -284,7 +282,7 @@ export default function CallPage() {
     setStage("IDLE");
   };
 
-  const withAudio = (n: React.ReactNode) => (<>{n}<audio ref={audioEl} className="hidden" /><audio ref={ringEl} src="/ringtone.wav" loop preload="auto" className="hidden" /></>);
+  const withAudio = (n: React.ReactNode) => (<>{n}<audio ref={ringEl} src="/ringtone.wav" loop preload="auto" className="hidden" /></>);
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   const firstName = ring?.customer_name ?? "Customer";
 
@@ -388,7 +386,7 @@ export default function CallPage() {
         </div>
         <h2 className="text-2xl font-bold">{good ? "Agreement confirmed" : esc ? "Passed to the merchant" : "Call ended"}</h2>
         <p className="mt-2 max-w-xs text-sm text-slate-600">
-          {good ? "A WhatsApp payment link is on its way." : esc ? `${ring?.business_name} will review this and contact you directly.` : "Thank you for your time."}
+          {good ? "Your payment details will follow on WhatsApp." : esc ? `${ring?.business_name} will review this and contact you directly.` : "Thank you for your time."}
         </p>
         <p className="num mt-6 text-sm text-slate-600">{fmt(secs)}</p>
         <button onClick={() => setStage("IDLE")} className="mt-6 h-12 w-full rounded-2xl border border-line text-sm">Done</button>
@@ -403,19 +401,25 @@ export default function CallPage() {
     <main className={`${shell} relative h-dvh`}>
       {Link}
       <header className="text-center [@media(max-height:700px)]:mb-2 [@media(max-height:700px)]:pt-4">
-        <LogoMark className="mx-auto mb-3 h-16 w-16 [@media(max-height:700px)]:hidden" />
-        <h2 className="text-lg font-semibold">KoloCall · {ring?.business_name}</h2>
+        <LogoMark className="mx-auto mb-4 mt-8 h-24 w-24 [@media(max-height:700px)]:mt-0 [@media(max-height:700px)]:h-16 [@media(max-height:700px)]:w-16" />
+        <h2 className="text-2xl font-semibold text-balance">{ring?.business_name}</h2>
+        <p className="mt-1 text-sm text-slate-600">KoloCall assistant</p>
         <div className="num mt-1 text-3xl font-semibold tracking-wider">{fmt(secs)}</div>
         <div className={`mt-1 text-xs ${agentState === "speaking" ? "text-navy-700" : agentState === "thinking" ? "text-navy-700" : "text-slate-600"}`}>{label}</div>
       </header>
 
-      <div className="my-5 flex h-20 [@media(max-height:700px)]:hidden shrink-0 items-center justify-center gap-[3px]" aria-hidden>
+      <div className="my-8 flex h-20 shrink-0 items-center justify-center gap-[3px]" aria-hidden>
         {bars.map((h, i) => (
           <span key={i} className={`eq-bar w-[5px] rounded-full ${agentState === "speaking" ? "bg-lime-400" : agentState === "thinking" ? "bg-lime-400" : "bg-navy-500"}`} style={{ height: `${h * 100}%` }} />
         ))}
       </div>
 
-      <div className="mb-2 flex justify-center gap-1.5" role="group" aria-label="Language">
+      <div className="min-h-0 flex-1" />
+
+      {notice && <p className="mb-2 text-center text-xs text-navy-700">{notice}</p>}
+
+      {embedded && (
+      <div className="mb-3 flex justify-center gap-1.5" role="group" aria-label="Language">
         {[["en", "English / Pidgin"], ["yo", "Yorùbá"], ["ha", "Hausa"], ["ig", "Igbo"]].map(([code, label]) => (
           <button key={code} type="button" onClick={() => chooseLanguage(code)} aria-pressed={lang === code}
             className={`min-h-9 rounded-full border px-3 text-xs font-medium ${lang === code ? "border-navy-900 bg-navy-900 text-white" : "border-line bg-white text-navy-900"}`}>
@@ -424,47 +428,35 @@ export default function CallPage() {
         ))}
       </div>
 
-      <div ref={scrollRef} className="glass-panel min-h-0 flex-1 space-y-2 overflow-y-auto rounded-2xl p-3" aria-live="polite">
-        {bubbles.map((b, i) => (
-          <div key={i} className={`slide-in flex ${b.who === "customer" ? "justify-end" : "justify-start"}`}>
-            <p className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug ${b.who === "customer" ? "rounded-br-sm bg-navy-100 text-navy-900" : "rounded-bl-sm bg-lime-100 text-navy-900"}`}>{b.text}</p>
-          </div>
-        ))}
-        {!bubbles.length && <p className="py-6 text-center text-sm text-slate-600">Connecting…</p>}
-      </div>
-
-      {notice && <p className="mt-2 text-center text-xs text-navy-700">{notice}</p>}
-
-      {showType && (
-        <div className="mt-3">
-          <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
-            {QUICK.map((q) => (
-              <button key={q} onClick={() => sendText(q)} className="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-[11px] text-slate-700">{q.length > 34 ? q.slice(0, 34) + "…" : q}</button>
-            ))}
-          </div>
-          <form onSubmit={(e) => { e.preventDefault(); sendText(typed); setTyped(""); }} className="flex gap-2">
-            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type what you'd say…" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900" />
-            <button className="flex h-11 w-11 items-center justify-center rounded-xl bg-lime-400 text-ink" aria-label="Send"><Send className="h-4 w-4" /></button>
-          </form>
-        </div>
       )}
 
-      <div className="mt-4 grid grid-cols-4 items-center gap-3">
-        <button onClick={() => setMuted((m) => !m)} aria-pressed={muted} className={`flex h-14 flex-col items-center justify-center rounded-2xl border text-[10px] ${muted ? "border-navy-800/50 bg-navy-800 text-white" : "border-line bg-white text-slate-700"}`}>
+      {showType && (
+        <form onSubmit={(e) => { e.preventDefault(); sendText(typed); setTyped(""); }} className="flex gap-2">
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type what you'd say…" aria-label="Your reply" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900" />
+          <button className="flex h-11 w-11 items-center justify-center rounded-xl bg-lime-400 text-ink" aria-label="Send"><Send className="h-4 w-4" /></button>
+        </form>
+      )}
+
+      <div className="mt-3 flex justify-center gap-3">
+        <button onClick={() => setMuted((m) => !m)} aria-pressed={muted} className={`flex h-14 w-20 flex-col items-center justify-center rounded-2xl border text-[10px] ${muted ? "border-navy-800/50 bg-navy-800 text-white" : "border-line bg-white text-slate-700"}`}>
           {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}Mute
         </button>
-        <button
-          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); if (!speakingRef.current) { setHolding(true); vadRef.current?.pressToTalk(); } }}
-          onPointerUp={() => { setHolding(false); vadRef.current?.releaseToTalk(); }}
-          onPointerCancel={() => { setHolding(false); vadRef.current?.releaseToTalk(); }}
-          className={`col-span-2 flex h-14 select-none items-center justify-center gap-2 rounded-2xl text-sm font-semibold ${holding ? "bg-lime-400 text-ink" : "bg-lime-100 text-ink"}`}
-          style={{ touchAction: "none" }}
-        >
-          <Mic className="h-5 w-5" />{holding ? "Release to send" : "Hold to speak"}
-        </button>
-        <button onClick={() => setShowType((s) => !s)} aria-pressed={showType} className={`flex h-14 flex-col items-center justify-center rounded-2xl border text-[10px] ${showType ? "border-lime-400/60 bg-lime-100 text-navy-800" : "border-line bg-white text-slate-700"}`}>
-          <Keyboard className="h-5 w-5" />Type
-        </button>
+        {embedded && (
+          <>
+            <button
+              onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); if (!speakingRef.current) { setHolding(true); vadRef.current?.pressToTalk(); } }}
+              onPointerUp={() => { setHolding(false); vadRef.current?.releaseToTalk(); }}
+              onPointerCancel={() => { setHolding(false); vadRef.current?.releaseToTalk(); }}
+              className={`flex h-14 flex-1 select-none items-center justify-center gap-2 rounded-2xl text-sm font-semibold ${holding ? "bg-lime-400 text-ink" : "bg-lime-100 text-ink"}`}
+              style={{ touchAction: "none" }}
+            >
+              <Mic className="h-5 w-5" />{holding ? "Release to send" : "Hold to speak"}
+            </button>
+            <button onClick={() => setShowType((s) => !s)} aria-pressed={showType} className={`flex h-14 w-20 flex-col items-center justify-center rounded-2xl border text-[10px] ${showType ? "border-lime-400/60 bg-lime-100 text-navy-800" : "border-line bg-white text-slate-700"}`}>
+              <Keyboard className="h-5 w-5" />Type
+            </button>
+          </>
+        )}
       </div>
       <button onClick={() => finish(null)} className="mx-auto mt-4 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-navy-800 text-white active:scale-95" aria-label="End call"><PhoneOff className="h-6 w-6" /></button>
       <span className="mt-1 text-center text-xs text-slate-600" aria-hidden>End call</span>

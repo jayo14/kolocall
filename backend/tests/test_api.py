@@ -441,3 +441,19 @@ def test_nothing_is_sent_to_the_transcriber_that_it_could_echo():
     import inspect
     from app import voice
     assert "prompt=" not in inspect.getsource(voice.stt_transcribe) and '"prompt"' not in inspect.getsource(voice.stt_transcribe)
+
+
+@pytest.mark.parametrize("said", [
+    "Let me talk to a human", "Shebi she didn't deliver on time, i'm not paying", "stop", "I no go pay",
+])
+def test_asking_for_a_person_or_refusing_goes_to_the_owner(client, said):
+    cid, ws, cm = _open(client)
+    (msgs,) = _turns(ws, said)
+    assert msgs[-1]["outcome"] == "ESCALATED", msgs[-1]["text"]
+    cm.__exit__(None, None, None)
+
+
+def test_being_unable_to_pay_is_not_a_refusal():
+    from app.disputes import find_refusal
+    for said in ("I no fit pay today", "I'm not paying the full amount today", "I will not pay everything now"):
+        assert not find_refusal(said), said

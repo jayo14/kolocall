@@ -48,7 +48,16 @@ def sniff_audio(data: bytes) -> Tuple[str, str]:
     return "utterance.webm", "audio/webm"
 
 
-async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime: str = "audio/webm") -> Optional[str]:
+def is_intelligible(text: str) -> bool:
+    """False for empty output or script the agent cannot read. Whisper answers noise with
+    e.g. Arabic script; English, Pidgin, Yoruba, Igbo and Hausa are all written in Latin."""
+    letters = [c for c in text if c.isalpha()]
+    latin = sum(1 for c in letters if ord(c) < 0x250 or 0x1E00 <= ord(c) <= 0x1EFF)
+    return not letters or latin / len(letters) >= 0.8
+
+
+async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime: str = "audio/webm",
+                         names: str = "") -> Optional[str]:
     """Transcribe audio via Groq Whisper, tuned for Nigerian English + Pidgin.
     Returns None when STT is unavailable (no key / API error)."""
     if not settings.groq_api_key:
@@ -62,8 +71,10 @@ async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime:
             prompt=(
                 "Transcribe Nigerian English and Pidgin conversation. "
                 "Vocabulary: abeg, balance, alert, network, weekend, transfer, "
-                "no wahala, omo, fit, send, today, Friday, balance, kobo, naira."
+                "no wahala, omo, fit, send, today, Friday, balance, kobo, naira. "
+                f"Names: {names}."
             ),
+            language="en",  # stops noise being guessed as another language
             response_format="json",
             temperature=0.0,
         )

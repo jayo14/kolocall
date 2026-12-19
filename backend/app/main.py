@@ -508,7 +508,8 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 await ws.send_text(json.dumps({"type": "thinking"}))
                 await hub.publish(wk.mid, "agent_state", {"call_id": call_id, "state": "transcribing"}, remote=False, keep=False)
                 filename, mime = sniff_audio(audio)
-                text = await stt_transcribe(audio, filename=filename, mime=mime)
+                text = await stt_transcribe(audio, filename=filename, mime=mime,
+                                            names=f"{inv.customer_name}, {policy.business_name}")
                 if text is None:
                     await ws.send_text(json.dumps({"type": "stt_unavailable"}))
                     continue

@@ -135,3 +135,9 @@ def test_ground_offer_none_is_none():
     offered, note = ground_offer("hello", None, 45000.0)
     assert offered is None
     assert note is None
+
+def test_non_latin_transcripts_are_rejected():
+    from app.voice import is_intelligible
+    assert not is_intelligible("مو منا ننو.")
+    assert is_intelligible("Abeg make I pay ₦4,000")
+    assert is_intelligible("Ẹ kú ọjọ́, Chukwuemeka")

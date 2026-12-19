@@ -17,7 +17,7 @@ from .accounts import (EMAIL_RE, hash_password, login_throttle, demo_throttle, m
 from .config import settings
 from .events import hub
 from .models import CallSession, Invoice, InvoiceStatus
-from .policy import validate_proposal
+from .policy import remember_terms, validate_proposal
 from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
 from .store import Workspace, new_invoice_id, sample_invoices, store
@@ -489,6 +489,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
     await _speak(ws, greeting, final=False)
 
     turn, blocked, stalled = 0, 0, 0
+    terms = None  # deposit/date already accepted in this call
     closed = False
     try:
         while True:
@@ -545,7 +546,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
             def _validate(force: Optional[str] = None):
                 return validate_proposal(
                     turn_id=f"turn_{turn:02d}", transcript_customer=text, proposal=proposal,
-                    invoice=inv, policy=policy, force_escalate=force,
+                    invoice=inv, policy=policy, force_escalate=force, prior=terms,
                 )
 
             audit = _validate()
@@ -555,6 +556,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
                     audit = _validate(f"{MAX_BLOCKED_TURNS} out-of-policy offers in a row")
                 elif stalled >= MAX_STALLED_TURNS - 1:
                     audit = _validate(f"no commitment after {MAX_STALLED_TURNS} turns")
+            terms = remember_terms(terms, audit)
             if audit.verdict == "BLOCKED":
                 blocked += 1
             elif audit.is_commitment:

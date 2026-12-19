@@ -223,3 +223,23 @@ def test_model_free_text_is_never_spoken():
     p.reply_text = "Don't worry, you can just pay whenever you like"  # no digits, still not allowed
     a = validate_proposal(turn_id="t", transcript_customer="hello", proposal=p, invoice=_invoice(), policy=_policy())
     assert "whenever you like" not in a.agent_reply_text
+
+
+def test_offer_and_date_from_separate_turns_make_one_deal():
+    from app.policy import remember_terms
+    inv, pol = _invoice(8000.0), _policy(50.0, 5)
+    first = validate_proposal(turn_id="t2", transcript_customer="Let me pay 4k today",
+                              proposal=_proposal(offered_amount_ngn=4000.0), invoice=inv, policy=pol)
+    terms = remember_terms(None, first)
+    second = validate_proposal(turn_id="t3", transcript_customer="maybe Tuesday I go balance",
+                               proposal=_proposal(promised_days=3), invoice=inv, policy=pol, prior=terms)
+    assert second.is_commitment
+    assert second.extracted_terms.offered_amount_ngn == 4000.0
+
+
+def test_turn_with_nothing_new_does_not_commit_carried_terms():
+    inv, pol = _invoice(8000.0), _policy(50.0, 5)
+    prior = _proposal(offered_amount_ngn=8000.0)
+    a = validate_proposal(turn_id="t4", transcript_customer="hmm wait",
+                          proposal=_proposal(), invoice=inv, policy=pol, prior=prior)
+    assert not a.is_commitment

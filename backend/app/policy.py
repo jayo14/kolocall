@@ -76,7 +76,10 @@ def validate_proposal(
     invoice: Invoice,
     policy: MerchantPolicy,
     force_escalate: str | None = None,
+    prior: NegotiationProposal | None = None,
 ) -> PolicyAudit:
+    """`prior` holds terms already validated earlier in the same call, so a deposit
+    named in one turn and a date named in the next add up to one deal."""
     reasons: List[str] = []
     verdict = "PASS"
     if force_escalate:
@@ -96,6 +99,18 @@ def validate_proposal(
     if note:
         reasons.append(note)
         proposal = proposal.model_copy(update={"offered_amount_ngn": None})
+    if prior is not None:
+        said_amount = (proposal.offered_amount_ngn or 0) > 0
+        said_date = proposal.promised_days is not None or bool(proposal.promised_date)
+        # Only carry terms into a turn that adds something: silence never seals a deal.
+        if said_amount or said_date:
+            carried = {}
+            if not said_amount:
+                carried["offered_amount_ngn"] = prior.offered_amount_ngn
+            if not said_date:
+                carried["promised_days"] = prior.promised_days
+                carried["promised_date"] = prior.promised_date
+            proposal = proposal.model_copy(update=carried)
     min_required = min_deposit_floor(amount, policy.min_deposit_pct)
     offered = proposal.offered_amount_ngn
     if offered is not None and offered <= 0:
@@ -165,6 +180,21 @@ def validate_proposal(
         reasons=reasons,
         agent_reply_text=reply,
     )
+
+
+def remember_terms(prior: NegotiationProposal | None, audit: PolicyAudit) -> NegotiationProposal | None:
+    """Terms to carry to the next turn. Rejected offers and dates are never kept."""
+    if audit.verdict != "PASS":
+        return prior
+    new = audit.extracted_terms
+    if prior is None:
+        return new
+    update = {}
+    if new.offered_amount_ngn is not None:
+        update["offered_amount_ngn"] = new.offered_amount_ngn
+    if new.promised_days is not None or new.promised_date:
+        update.update(promised_days=new.promised_days, promised_date=new.promised_date)
+    return prior.model_copy(update=update)
 
 
 def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_commitment,

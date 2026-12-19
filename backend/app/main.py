@@ -50,7 +50,6 @@ app.add_middleware(
 
 MAX_BLOCKED_TURNS = 3  # after this many rejected offers the agent hands over to the merchant
 MAX_STALLED_TURNS = 8  # ...or after this many turns without any binding commitment
-PAYMENT_LINK = "https://kolocall.demo/pay"  # simulated demo stub: no live Paystack in MVP scope
 
 
 def _pub(inv: Invoice) -> dict:
@@ -649,6 +648,26 @@ class WhatsAppSettlementRequest(BaseModel):
     invoice_id: Optional[str] = None
 
 
+def _agreed_terms(wk: Workspace, inv: Invoice) -> tuple[float, float, str]:
+    deposit = inv.agreed_deposit_ngn or inv.amount_ngn * wk.policy.min_deposit_pct / 100
+    return deposit, max(inv.amount_ngn - deposit, 0), inv.promised_balance_date or "—"
+
+
+@app.get("/pay/{invoice_id}")
+async def payment_summary(invoice_id: str):
+    """Public page behind the link in the WhatsApp message. The unguessable invoice id is the key,
+    so it returns only what the customer agreed to: never their name or phone number."""
+    mid = await store.repo.find_invoice_owner(invoice_id)
+    wk = await store.get(mid) if mid else None
+    inv = wk.invoices.get(invoice_id) if wk else None
+    if not inv or inv.status not in (InvoiceStatus.PROMISED, InvoiceStatus.PAID):
+        raise HTTPException(404, "No payment is waiting at this link")
+    deposit, balance, due = _agreed_terms(wk, inv)
+    return {"business_name": wk.policy.business_name, "item_description": inv.item_description,
+            "amount_ngn": inv.amount_ngn, "deposit_ngn": deposit, "balance_ngn": balance,
+            "due_date": due, "paid": inv.status == InvoiceStatus.PAID}
+
+
 @app.post("/settlement/whatsapp")
 async def whatsapp_settlement(req: WhatsAppSettlementRequest, wk: Workspace = Depends(current_ws)):
     inv: Optional[Invoice] = None
@@ -661,10 +680,8 @@ async def whatsapp_settlement(req: WhatsAppSettlementRequest, wk: Workspace = De
     if inv.status not in (InvoiceStatus.PROMISED, InvoiceStatus.PAID):
         raise HTTPException(409, "No payment commitment on this invoice")
 
-    deposit = inv.agreed_deposit_ngn or inv.amount_ngn * wk.policy.min_deposit_pct / 100
-    balance = max(inv.amount_ngn - deposit, 0)
-    due = inv.promised_balance_date or "—"
-    link = f"{PAYMENT_LINK}/{inv.id}"
+    deposit, balance, due = _agreed_terms(wk, inv)
+    link = f"{settings.frontend_url.rstrip('/')}/pay/{inv.id}"
     first = inv.customer_name
     lines = [
         f"Hello {first}, thank you for speaking with KoloCall on behalf of {wk.policy.business_name}. 🙏",

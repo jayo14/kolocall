@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"  # set HOST=0.0.0.0 only if you must expose the API directly
     reload: bool = False
 
+    frontend_url: str = "https://kolocall.vercel.app"  # where payment links in messages point
+
     # Security
     session_secret: str = ""  # signs login sessions; falls back to a hash of the Supabase key, else random per process
     use_supabase_db: bool = True  # store accounts + invoices in Supabase when it is reachable

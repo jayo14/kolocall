@@ -149,7 +149,7 @@ cd frontend && pnpm build          # TypeScript + production build
 
 ## Scope notes (honest MVP boundary)
 
-No live PSTN (the `/call` page *is* the `CallTransport` — no Twilio/Vapi carrier trunking). No KYC. No real Paystack: the payment link is a clearly-labeled demo stub (`https://kolocall.demo/pay/{id}`) and **Mark paid** simulates the webhook.
+No live PSTN (the `/call` page *is* the `CallTransport` — no Twilio/Vapi carrier trunking). No KYC. No real Paystack: the payment link opens `/pay/{id}` on the website (set `FRONTEND_URL`), which shows the agreed amounts but takes no money and **Mark paid** simulates the webhook.
 
 ---
 

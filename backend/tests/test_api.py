@@ -332,3 +332,20 @@ def test_merchant_can_end_a_live_call(client):
     assert client.get("/invoices/inv_001").json()["status"] == "OVERDUE"
     assert client.post("/calls/nope/end").status_code == 404
     cm.__exit__(None, None, None)
+
+
+def test_payment_link_opens_a_public_summary_without_personal_details(client):
+    cid, ws, cm = _open(client)
+    assert client.get("/pay/inv_001").status_code == 404  # nothing agreed yet
+    _turns(ws, "I fit drop 25,000 today then balance in 4 days")
+    cm.__exit__(None, None, None)
+    import asyncio
+    asyncio.run(store.repo.upsert_invoice(client.wk.mid, client.wk.invoices["inv_001"].model_dump(mode="json")))
+    card = client.post("/settlement/whatsapp", json={"call_id": cid}).json()
+    assert card["payment_link"] == "https://kolocall.vercel.app/pay/inv_001"
+    assert card["payment_link"] in card["message"]
+    client.headers.pop("Authorization")
+    page = client.get("/pay/inv_001").json()
+    assert page["deposit_ngn"] == 25000 and page["balance_ngn"] == 20000
+    assert "Chinedu" not in str(page) and "+234" not in str(page)
+    assert client.get("/pay/inv_nope").status_code == 404

@@ -28,6 +28,7 @@ class Repo(Protocol):
     async def create_merchant(self, rec: dict) -> dict: ...
     async def update_merchant(self, mid: str, patch: dict) -> None: ...
     async def list_invoices(self, mid: str) -> list[dict]: ...
+    async def find_invoice_owner(self, iid: str) -> Optional[str]: ...
     async def upsert_invoice(self, mid: str, inv: dict) -> None: ...
     async def delete_invoice(self, mid: str, iid: str) -> None: ...
 
@@ -60,6 +61,9 @@ class MemoryRepo:
 
     async def list_invoices(self, mid):
         return [dict(i) for i in self.invoices.get(mid, {}).values()]
+
+    async def find_invoice_owner(self, iid):
+        return next((mid for mid, invs in self.invoices.items() if iid in invs), None)
 
     async def upsert_invoice(self, mid, inv):
         self.invoices.setdefault(mid, {})[inv["id"]] = {k: inv.get(k) for k in INVOICE_COLS}
@@ -118,6 +122,10 @@ class SupabaseRepo:
     async def list_invoices(self, mid):
         rows = await self._req("GET", f"{self.I}?select={','.join(INVOICE_COLS)}&merchant_id=eq.{quote(mid, safe='')}&order=created_at.asc")
         return rows or []
+
+    async def find_invoice_owner(self, iid):
+        rows = await self._req("GET", f"{self.I}?select=merchant_id&limit=1&id=eq.{quote(iid, safe='')}")
+        return rows[0]["merchant_id"] if rows else None
 
     async def upsert_invoice(self, mid, inv):
         row = {k: inv.get(k) for k in INVOICE_COLS} | {"merchant_id": mid}

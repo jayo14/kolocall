@@ -141,3 +141,24 @@ def test_non_latin_transcripts_are_rejected():
     assert not is_intelligible("مو منا ننو.")
     assert is_intelligible("Abeg make I pay ₦4,000")
     assert is_intelligible("Ẹ kú ọjọ́, Chukwuemeka")
+
+
+def test_tts_speaks_naira_and_picks_the_pidgin_voice(monkeypatch):
+    import asyncio
+    from app import voice
+
+    assert voice.spoken_text("pay ₦4,000, abeg") == "pay 4,000 naira, abeg"
+    sent = {}
+
+    class FakeHttp:
+        def __init__(self, **_): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return False
+        def post(self, url, json, headers):
+            sent.update(json)
+            return type("R", (), {"content": b"mp3", "raise_for_status": lambda self: None})()
+
+    monkeypatch.setattr(voice.settings, "spitch_api_key", "test-key")
+    monkeypatch.setattr(voice.httpx, "Client", FakeHttp)
+    assert asyncio.run(voice.tts_synthesize("₦500", pidgin=True)) == b"mp3"
+    assert sent["voice"] == "boma" and sent["text"] == "500 naira"

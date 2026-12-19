@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     elevenlabs_api_key: str = ""
     elevenlabs_voice_id: str = "21m00Tcm4TlvDq8ikWAM"  # Rachel (default expressive voice)
 
+    # Spitch (Nigerian-accented TTS; preferred over ElevenLabs when set)
+    spitch_api_key: str = ""
+    spitch_voice_english: str = "lucy"
+    spitch_voice_pidgin: str = "boma"
+
     # App
     app_env: str = "development"
     port: int = 8000

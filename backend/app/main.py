@@ -16,7 +16,7 @@ from .accounts import (EMAIL_RE, hash_password, login_throttle, demo_throttle, m
                        new_pair_code, new_demo_merchant, read_token, verify_password)
 from .config import settings
 from .events import hub
-from .models import CallSession, Invoice, InvoiceStatus
+from .models import CallSession, Invoice, InvoiceStatus, LanguageRegister
 from .policy import remember_terms, validate_proposal
 from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
@@ -440,9 +440,9 @@ async def reset_all(wk: Workspace = Depends(current_ws)):
 
 
 # --------------------------------------------------------------------------- call audio socket
-async def _speak(ws: WebSocket, text: str, **extra) -> None:
+async def _speak(ws: WebSocket, text: str, pidgin: bool = False, **extra) -> None:
     """Send agent text, then audio bytes if ElevenLabs produced any (else the client uses speechSynthesis)."""
-    audio = await tts_synthesize(text)
+    audio = await tts_synthesize(text, pidgin)
     await ws.send_text(json.dumps({"type": "agent", "text": text, "speak": "audio" if audio else "browser", **extra}))
     if audio:
         await ws.send_bytes(audio)
@@ -514,7 +514,8 @@ async def call_websocket(ws: WebSocket, call_id: str):
                     await ws.send_text(json.dumps({"type": "stt_unavailable"}))
                     continue
                 if not is_intelligible(text):  # say so, and don't count it as a turn
-                    await _speak(ws, "Sorry, I no hear you well. Abeg say am again.", final=False)
+                    await _speak(ws, "Sorry, I no hear you well. Abeg say am again.",
+                                 pidgin=True, final=False)
                     continue
             elif msg.get("text") is not None:
                 try:
@@ -589,7 +590,9 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 inv.agreed_deposit_ngn = audit.extracted_terms.offered_amount_ngn
                 inv.promised_balance_date, inv.promised_balance_iso = _due_label(audit.extracted_terms)
 
-            await _speak(ws, audit.agent_reply_text, verdict=audit.verdict, final=outcome is not None,
+            await _speak(ws, audit.agent_reply_text,
+                         pidgin=proposal.language_register == LanguageRegister.PIDGIN_EN_MIX,
+                         verdict=audit.verdict, final=outcome is not None,
                          outcome=outcome, latency_ms=latency_ms)
             if outcome:
                 closed = True

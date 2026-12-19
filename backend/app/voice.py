@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 from typing import Optional, Tuple
 import httpx
 from groq import Groq
@@ -226,8 +227,43 @@ def _enum(cls, v, default):
 TTS_MODELS = ["eleven_v4_turbo", "eleven_flash_v2_5"]
 
 
-async def tts_synthesize(text: str) -> Optional[bytes]:
+SPITCH_URL = "https://api.spitch.app/v1/speech"
+
+
+def spoken_text(text: str) -> str:
+    """Voices read "₦4,000" badly; say the currency after the number."""
+    return re.sub(r"₦([\d,]*\d)", r"\1 naira", text)
+
+
+async def spitch_synthesize(text: str, pidgin: bool) -> Optional[bytes]:
+    """Nigerian-accented voice from Spitch, or None to try the next provider."""
+    if not settings.spitch_api_key:
+        return None
+    body = {"text": text, "format": "mp3",
+            "voice": settings.spitch_voice_pidgin if pidgin else settings.spitch_voice_english}
+    if not pidgin:
+        body["language"] = "en"
+
+    def _call() -> Optional[bytes]:
+        try:
+            with httpx.Client(timeout=8.0) as http:
+                resp = http.post(SPITCH_URL, json=body,
+                                 headers={"Authorization": f"Bearer {settings.spitch_api_key}"})
+                resp.raise_for_status()
+                return resp.content
+        except Exception as exc:
+            logger.warning("Spitch TTS failed: %s", exc)
+            return None
+
+    return await asyncio.to_thread(_call)
+
+
+async def tts_synthesize(text: str, pidgin: bool = False) -> Optional[bytes]:
     """Return MP3 bytes, or None when the client should use browser speech."""
+    text = spoken_text(text)
+    audio = await spitch_synthesize(text, pidgin)
+    if audio:
+        return audio
     if not settings.elevenlabs_api_key:
         return None
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{settings.elevenlabs_voice_id}"

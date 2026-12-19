@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Copy, MessageCircle, X } from "lucide-react";
+import { BellRing, CheckCircle2, Copy, MessageCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MessageBubble, openWhatsApp, reminderDay } from "@/components/whatsapp-message";
 import { inr, type Settlement } from "@/lib/api";
 
 /** FR-5: auto-generated WhatsApp follow-up with Copy / Open WhatsApp. */
@@ -16,11 +17,6 @@ export function WhatsAppSettlementCard({ s, onClose }: { s: Settlement; onClose?
     }
     setCopied(true); setTimeout(() => setCopied(false), 1800);
   };
-  const open = () => {
-    const phone = s.customer_phone.replace(/\D/g, "");
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(s.message)}`, "_blank", "noopener");
-  };
-
   return (
     <Card className="slide-in gap-4 border-success-foreground/30" aria-label="WhatsApp payment message">
       <CardHeader>
@@ -34,17 +30,26 @@ export function WhatsAppSettlementCard({ s, onClose }: { s: Settlement; onClose?
         )}
       </CardHeader>
       <CardContent className="space-y-4">
-        <dl className="grid grid-cols-3 gap-2 text-center">
-          {[["Pays today", inr(s.deposit_ngn)], ["Still owes", inr(s.balance_ngn)], ["By", s.due_date]].map(([k, v]) => (
-            <div key={k} className="rounded-xl bg-muted px-2 py-2">
-              <dt className="text-xs text-muted-foreground">{k}</dt>
-              <dd className="num mt-0.5 text-sm font-semibold break-words">{v}</dd>
-            </div>
-          ))}
+        <dl className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-primary p-3">
+            <dt className="text-xs font-medium">Pays today</dt>
+            <dd className="num mt-1 text-xl font-semibold">{inr(s.deposit_ngn)}</dd>
+          </div>
+          <div className="rounded-xl bg-muted p-3">
+            <dt className="text-xs text-muted-foreground">{s.balance_ngn > 0 ? "Still owes" : "Left to pay"}</dt>
+            <dd className="num mt-1 text-xl font-semibold">{inr(s.balance_ngn)}</dd>
+            {s.balance_ngn > 0 && <dd className="text-xs break-words text-muted-foreground">by {s.due_date}</dd>}
+          </div>
         </dl>
-        <pre className="rounded-xl bg-success p-3 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap">{s.message}</pre>
+        <MessageBubble text={s.message} />
+        {s.due_iso && s.status === "PROMISED" && (
+          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+            <BellRing className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>If they have not paid, a reminder will be ready here on {reminderDay(s.due_iso)}.</span>
+          </p>
+        )}
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button onClick={open} className="sm:flex-1"><MessageCircle /> Send on WhatsApp</Button>
+          <Button onClick={() => openWhatsApp(s.customer_phone, s.message)} className="sm:flex-1"><MessageCircle /> Send on WhatsApp</Button>
           <Button variant="outline" onClick={copy} className="sm:flex-1">
             {copied ? <CheckCircle2 /> : <Copy />}{copied ? "Copied" : "Copy message"}
           </Button>

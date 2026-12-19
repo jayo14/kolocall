@@ -10,6 +10,8 @@ export interface Invoice {
   status: InvoiceStatus;
   agreed_deposit_ngn?: number | null;
   promised_balance_date?: string | null;
+  promised_balance_iso?: string | null;
+  follow_up_due?: boolean;
   sentiment?: "COOPERATIVE" | "HESITANT" | "DISPUTED" | null;
 }
 
@@ -60,6 +62,8 @@ export interface Settlement {
   balance_ngn: number;
   due_date: string;
   payment_link: string;
+  due_iso?: string | null;
+  status: InvoiceStatus;
   message: string;
 }
 

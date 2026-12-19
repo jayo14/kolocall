@@ -1,5 +1,6 @@
 "use client";
 
+import { ReminderDialog } from "@/components/dashboard/reminder-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,6 +49,8 @@ export default function Dashboard() {
   const [call, setCall] = useState<CallInfo | null>(null);
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [bars, setBars] = useState<number[]>(IDLE_BARS);
+  const [remindId, setRemindId] = useState<string | null>(null);
+  const closeReminder = useCallback(() => setRemindId(null), []);
   const [settlement, setSettlement] = useState<Settlement | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [failSafe, setFailSafe] = useState(false);
@@ -191,6 +194,7 @@ export default function Dashboard() {
           <Link href="/" aria-label="KoloCall home" className="rounded-lg md:hidden"><LogoMark /></Link>
           <h1 className="font-display min-w-0 flex-1 truncate text-lg font-semibold md:text-xl">{VIEWS.find((v) => v.id === view)?.title}</h1>
           {link !== "live" && <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground"><WifiOff className="size-4" aria-hidden /> Reconnecting…</span>}
+          <ReminderDialog invoiceId={remindId} onClose={closeReminder} />
           {view === "home" && <Button onClick={() => setAdding(true)} className="max-sm:hidden"><Plus /> Add customer</Button>}
           <AccountMenu
             onDemo={() => { setFailSafe(true); go("calls"); }}
@@ -209,11 +213,11 @@ export default function Dashboard() {
             </div>
           )}
 
-          {view === "home" && <HomeView invoices={invoices} busy={busy} phoneOn={phoneOn} onCall={callCustomer} onView={go} onAdd={() => setAdding(true)} onSamples={loadSamples} onTestPhone={openPhone} />}
+          {view === "home" && <HomeView invoices={invoices} busy={busy} phoneOn={phoneOn} onCall={callCustomer} onView={go} onAdd={() => setAdding(true)} onSamples={loadSamples} onTestPhone={openPhone} onRemind={setRemindId} />}
           {view === "customers" && (
             <CustomersView
               invoices={invoices} busy={busy} flash={flash} onAdd={() => setAdding(true)} onSamples={loadSamples}
-              onCall={callCustomer} onMessage={showMessage} onPaid={markPaid} onReset={resetInvoice}
+              onCall={callCustomer} onMessage={showMessage} onRemind={setRemindId} onPaid={markPaid} onReset={resetInvoice}
               onRemove={(inv) => setConfirm({ title: `Delete ${inv.customer_name}?`, body: `Their ${inr(inv.amount_ngn)} record will be removed for good.`, action: "Delete", run: () => removeInvoice(inv) })}
             />
           )}

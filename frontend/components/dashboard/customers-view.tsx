@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BadgeCheck, MessageCircle, MoreHorizontal, PhoneCall, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
+import { BadgeCheck, MessageCircle, MoreHorizontal, PhoneCall, Plus, RotateCcw, Search, Trash2, Users, BellRing } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +23,7 @@ const FILTERS: { id: string; label: string; match: InvoiceStatus[] | null }[] = 
 export interface CustomerActions {
   onCall: (id: string) => void;
   onMessage: (id: string) => void;
+  onRemind: (id: string) => void;
   onPaid: (id: string) => void;
   onReset: (id: string) => void;
   onRemove: (inv: Invoice) => void;
@@ -37,12 +38,14 @@ interface CustomersProps extends CustomerActions {
 }
 
 /** One obvious next step per customer; everything else lives in the "⋯" menu. */
-function Actions({ inv, busy, onCall, onMessage, onPaid, onReset, onRemove }: CustomerActions & { inv: Invoice; busy: boolean }) {
+function Actions({ inv, busy, onCall, onMessage, onRemind, onPaid, onReset, onRemove }: CustomerActions & { inv: Invoice; busy: boolean }) {
   const inCall = inv.status === "RINGING" || inv.status === "NEGOTIATING";
   return (
     <div className="flex items-center justify-end gap-2">
       {inv.status === "OVERDUE" && <Button className="@max-3xl:flex-1" onClick={() => onCall(inv.id)} disabled={busy}><PhoneCall /> Call</Button>}
-      {inv.status === "PROMISED" && <Button className="@max-3xl:flex-1" variant="secondary" onClick={() => onMessage(inv.id)}><MessageCircle /> Send message</Button>}
+      {inv.status === "PROMISED" && (inv.follow_up_due
+        ? <Button className="@max-3xl:flex-1" onClick={() => onRemind(inv.id)}><BellRing /> Send reminder</Button>
+        : <Button className="@max-3xl:flex-1" variant="secondary" onClick={() => onMessage(inv.id)}><MessageCircle /> Send message</Button>)}
       {inv.status === "ESCALATED" && <Button className="@max-3xl:flex-1" variant="secondary" asChild><a href={`tel:${inv.customer_phone}`}><PhoneCall /> Call them yourself</a></Button>}
       {!inCall && (
         <DropdownMenu>

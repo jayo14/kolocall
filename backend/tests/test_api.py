@@ -349,3 +349,19 @@ def test_payment_link_opens_a_public_summary_without_personal_details(client):
     assert page["deposit_ngn"] == 25000 and page["balance_ngn"] == 20000
     assert "Chinedu" not in str(page) and "+234" not in str(page)
     assert client.get("/pay/inv_nope").status_code == 404
+
+
+def test_a_late_promise_gets_a_reminder_and_can_be_rescheduled(client):
+    cid, ws, cm = _open(client)
+    assert client.get("/invoices/inv_001/reminder").status_code == 409  # no promise yet
+    _turns(ws, "I fit drop 25,000 today then balance in 4 days")
+    cm.__exit__(None, None, None)
+    assert client.get("/invoices/inv_001").json()["follow_up_due"] is False
+    client.wk.invoices["inv_001"].promised_balance_iso = "2020-01-01"
+    assert client.get("/invoices/inv_001").json()["follow_up_due"] is True
+    text = client.get("/invoices/inv_001/reminder").json()["message"]
+    assert "20,000" in text and "What happened, and when can you pay?" in text and "receipt" in text
+    assert client.post("/invoices/inv_001/promise-date", json={"date": "2020-01-01"}).status_code == 422
+    from app.timeutil import due_date
+    later = due_date(3).date().isoformat()
+    assert client.post("/invoices/inv_001/promise-date", json={"date": later}).json()["follow_up_due"] is False

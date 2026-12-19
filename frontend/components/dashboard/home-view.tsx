@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowRight, Check, Handshake, PhoneCall, Wallet } from "lucide-react";
+import { AlertCircle, ArrowRight, BellRing, Check, Handshake, PhoneCall, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -17,6 +17,7 @@ interface HomeProps {
   onAdd: () => void;
   onSamples: () => void;
   onTestPhone: () => void;
+  onRemind: (id: string) => void;
 }
 
 function Stat({ label, value, hint, icon: Icon, onClick }: { label: string; value: string; hint: string; icon: typeof Wallet; onClick: () => void }) {
@@ -36,7 +37,7 @@ function Stat({ label, value, hint, icon: Icon, onClick }: { label: string; valu
   );
 }
 
-export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSamples, onTestPhone }: HomeProps) {
+export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSamples, onTestPhone, onRemind }: HomeProps) {
   const unpaid = invoices.filter((i) => i.status !== "PAID");
   const owed = unpaid.reduce((t, i) => t + i.amount_ngn, 0);
   const promised = invoices.filter((i) => i.status === "PROMISED" || i.status === "PAID").reduce((t, i) => t + (i.agreed_deposit_ngn ?? 0), 0);
@@ -44,6 +45,7 @@ export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSam
   const billed = invoices.reduce((t, i) => t + i.amount_ngn, 0);
   const pct = billed ? Math.min(100, Math.round((promised / billed) * 100)) : 0;
   const queue = invoices.filter((i) => i.status === "OVERDUE");
+  const late = invoices.filter((i) => i.follow_up_due);
   const called = invoices.some((i) => i.status !== "OVERDUE");
 
   const steps = [
@@ -76,6 +78,28 @@ export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSam
                 </li>
               ))}
             </ol>
+          </CardContent>
+        </Card>
+      )}
+
+      {late.length > 0 && (
+        <Card className="border-ring">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><BellRing className="size-5" aria-hidden /> Follow up today ({late.length})</CardTitle>
+            <CardDescription>The date they promised has passed.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {late.map((i) => (
+                <li key={i.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p className="truncate font-medium">{i.customer_name}</p>
+                    <p className="num text-sm text-muted-foreground">{i.promised_balance_date === "Paid in full" ? "Promised to pay it all" : `Promised ${i.promised_balance_date}`}</p>
+                  </div>
+                  <Button onClick={() => onRemind(i.id)}>Send reminder</Button>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}

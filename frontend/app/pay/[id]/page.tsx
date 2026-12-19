@@ -59,7 +59,7 @@ export default function PayPage() {
             <p className="rounded-xl bg-success p-4 text-sm text-success-foreground">
               {data.paid
                 ? `${data.business_name} has marked this as paid. Thank you.`
-                : `No money is collected on this page. Pay ${data.business_name} the way you normally do, then reply to their message with your transfer reference.`}
+                : `No money is collected on this page. Pay ${data.business_name} the way you normally do, then send them your payment receipt.`}
             </p>
           </CardContent>
         </Card>

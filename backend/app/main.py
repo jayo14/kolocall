@@ -1,5 +1,6 @@
 """KoloCall FastAPI backend: accounts, voice pipeline, deterministic policy, realtime event hub."""
 
+from datetime import date, timedelta
 import asyncio
 import json
 import logging
@@ -21,7 +22,7 @@ from .policy import remember_terms, validate_proposal
 from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
 from .store import Workspace, new_invoice_id, sample_invoices, store
-from .timeutil import due_date
+from .timeutil import due_date, now_lagos
 from .voice import brain_negotiate, is_intelligible, sniff_audio, stt_transcribe, tts_synthesize
 
 logger = logging.getLogger("kolocall")
@@ -53,7 +54,13 @@ MAX_STALLED_TURNS = 8  # ...or after this many turns without any binding commitm
 
 
 def _pub(inv: Invoice) -> dict:
-    return inv.model_dump(mode="json")
+    return inv.model_dump(mode="json") | {"follow_up_due": _follow_up_due(inv)}
+
+
+def _follow_up_due(inv: Invoice) -> bool:
+    """A promise is late from the day after its date (Lagos time)."""
+    return (inv.status == InvoiceStatus.PROMISED and bool(inv.promised_balance_iso)
+            and inv.promised_balance_iso < now_lagos().date().isoformat())
 
 
 async def _persist(wk: Workspace, inv: Invoice) -> None:
@@ -432,6 +439,53 @@ async def mark_paid(invoice_id: str, wk: Workspace = Depends(current_ws)):
     return _pub(inv)
 
 
+def _promised(wk: Workspace, invoice_id: str) -> Invoice:
+    inv = wk.invoices.get(invoice_id)
+    if not inv:
+        raise HTTPException(404, "Invoice not found")
+    if inv.status != InvoiceStatus.PROMISED:
+        raise HTTPException(409, "This customer has no open promise")
+    return inv
+
+
+@app.get("/invoices/{invoice_id}/reminder")
+async def reminder(invoice_id: str, wk: Workspace = Depends(current_ws)):
+    """The follow-up message for a promise. The merchant reads it and sends it."""
+    inv = _promised(wk, invoice_id)
+    deposit, balance, _ = _agreed_terms(wk, inv)
+    by = date.fromisoformat(inv.promised_balance_iso).strftime("%a %d %b") if inv.promised_balance_iso else "the agreed date"
+    lines = [
+        f"Hello {inv.customer_name} 👋",
+        f"This is a friendly reminder from *{wk.policy.business_name}*.",
+        "",
+        f"You planned to pay *₦{balance or deposit:,.0f}* for {inv.item_description} by {by}, "
+        "and we have not received your receipt yet.",
+        "",
+        "What happened, and when can you pay?",
+        "",
+        f"Your agreement: {_pay_link(inv)}",
+        "",
+        "If you have already paid, please send your payment receipt here. Thank you! 🙏",
+    ]
+    return {"customer_name": inv.customer_name, "customer_phone": inv.customer_phone, "message": "\n".join(lines)}
+
+
+class NewDate(BaseModel):
+    date: date
+
+
+@app.post("/invoices/{invoice_id}/promise-date")
+async def new_promise_date(invoice_id: str, req: NewDate, wk: Workspace = Depends(current_ws)):
+    """The customer gave the merchant a new date; the next reminder follows it."""
+    inv = _promised(wk, invoice_id)
+    today = now_lagos().date()
+    if not today <= req.date <= today + timedelta(days=60):
+        raise HTTPException(422, "Pick a date from today to 60 days ahead")
+    inv.promised_balance_date, inv.promised_balance_iso = req.date.strftime("%a %d %b"), req.date.isoformat()
+    await _push_invoice(wk, inv)
+    return _pub(inv)
+
+
 @app.post("/invoices/{invoice_id}/reset")
 async def reset_invoice(invoice_id: str, wk: Workspace = Depends(current_ws)):
     if invoice_id not in wk.invoices:
@@ -633,7 +687,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
 def _due_label(terms) -> tuple[str, Optional[str]]:
     """(human label, ISO date in Africa/Lagos) for the balance due date."""
     if terms.offered_amount_ngn is not None and terms.promised_days is None and not terms.promised_date:
-        return "Paid in full", None
+        return "Paid in full", due_date(0).date().isoformat()
     if terms.promised_days is not None:
         d = due_date(terms.promised_days)
         short = d.strftime("%a %d %b")
@@ -651,6 +705,10 @@ class WhatsAppSettlementRequest(BaseModel):
 def _agreed_terms(wk: Workspace, inv: Invoice) -> tuple[float, float, str]:
     deposit = inv.agreed_deposit_ngn or inv.amount_ngn * wk.policy.min_deposit_pct / 100
     return deposit, max(inv.amount_ngn - deposit, 0), inv.promised_balance_date or "—"
+
+
+def _pay_link(inv: Invoice) -> str:
+    return f"{settings.frontend_url.rstrip('/')}/pay/{inv.id}"
 
 
 @app.get("/pay/{invoice_id}")
@@ -681,21 +739,24 @@ async def whatsapp_settlement(req: WhatsAppSettlementRequest, wk: Workspace = De
         raise HTTPException(409, "No payment commitment on this invoice")
 
     deposit, balance, due = _agreed_terms(wk, inv)
-    link = f"{settings.frontend_url.rstrip('/')}/pay/{inv.id}"
+    link = _pay_link(inv)
     first = inv.customer_name
     lines = [
-        f"Hello {first}, thank you for speaking with KoloCall on behalf of {wk.policy.business_name}. 🙏",
+        f"Hello {first} 👋",
+        f"Thank you for speaking with KoloCall on behalf of *{wk.policy.business_name}*.",
         "",
-        "Here is what we agreed:",
-        f"• Invoice: {inv.item_description} (₦{inv.amount_ngn:,.0f})",
-        f"• Deposit today: ₦{deposit:,.0f}",
+        "*What we agreed*",
+        f"• For: {inv.item_description} (₦{inv.amount_ngn:,.0f})",
+        f"• Pay today: *₦{deposit:,.0f}*",
     ]
     if balance > 0:
-        lines.append(f"• Balance: ₦{balance:,.0f} by {due}")
-    lines += ["", f"Pay securely here: {link}", "", "Once paid, reply with your transfer reference. Thank you!"]
+        lines.append(f"• Balance: *₦{balance:,.0f}* by {due}")
+    lines += ["", f"See your agreement: {link}", "",
+              "After you pay, please send your payment receipt here. Thank you! 🙏"]
     return {
         "invoice_id": inv.id, "customer_name": inv.customer_name,
         "customer_phone": inv.customer_phone, "amount_ngn": inv.amount_ngn,
         "deposit_ngn": deposit, "balance_ngn": balance, "due_date": due,
         "payment_link": link, "message": "\n".join(lines), "status": inv.status.value,
+        "due_iso": inv.promised_balance_iso,
     }

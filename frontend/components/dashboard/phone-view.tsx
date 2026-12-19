@@ -2,14 +2,18 @@
 
 import { useState } from "react";
 import { Check, Copy, Smartphone } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function PhoneView({ code, testOn, onTestPhone }: { code: string; testOn: boolean; onTestPhone: () => void }) {
   const [copied, setCopied] = useState(false);
+  // this screen only renders in the browser, after sign-in
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const link = `${origin}/call?code=${code}`;
+  const localOnly = /\/\/(localhost|127\.0\.0\.1)/.test(origin);
   const copy = async () => {
-    const link = `${window.location.origin}/call?code=${code}`;
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -37,9 +41,16 @@ export function PhoneView({ code, testOn, onTestPhone }: { code: string; testOn:
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Use a real phone</CardTitle>
-          <CardDescription>Open the link on the phone that will answer, or type this code there.</CardDescription>
+          <CardDescription>Point the other phone’s camera at this square. You can also send the link or type the code.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          {code && (
+            <div className="mx-auto w-fit rounded-2xl border bg-card p-2">
+              {/* drawn in the browser: the pairing link is never sent to a QR service */}
+              <QRCodeSVG value={link} size={192} marginSize={2} fgColor="#0b1f4b" bgColor="#ffffff" title="Scan to open the phone screen" />
+            </div>
+          )}
+          {localOnly && <p className="text-xs text-muted-foreground">This dashboard is running on your own computer, so another phone cannot open this link. It works on your published website.</p>}
           <p className="num rounded-xl bg-muted py-4 text-center text-3xl font-semibold tracking-[.25em]" aria-label="Pairing code">{code || "······"}</p>
           <Button variant="outline" onClick={copy} disabled={!code} className="w-full">{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy phone link"}</Button>
           {testOn && <p className="text-xs text-muted-foreground">Switch off the test phone first: only one phone can ring at a time.</p>}

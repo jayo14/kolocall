@@ -23,6 +23,8 @@ def signup(c, email="owner@okapi.ng", name="Okapi Creative Studio"):
 def client(monkeypatch):
     monkeypatch.setattr(settings, "groq_api_key", "")
     monkeypatch.setattr(settings, "elevenlabs_api_key", "")
+    monkeypatch.setattr(settings, "spitch_api_key", "")  # tests must never spend real credits
+    monkeypatch.setattr(settings, "yarngpt_api_key", "")
     monkeypatch.setattr(settings, "use_supabase_db", False)
     with TestClient(app) as c:
         store.reset_memory()

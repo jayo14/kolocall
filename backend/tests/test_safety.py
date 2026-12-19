@@ -162,3 +162,25 @@ def test_tts_speaks_naira_and_picks_the_pidgin_voice(monkeypatch):
     monkeypatch.setattr(voice.httpx, "Client", FakeHttp)
     assert asyncio.run(voice.tts_synthesize("₦500", pidgin=True)) == b"mp3"
     assert sent["voice"] == "boma" and sent["text"] == "500 naira"
+
+
+def test_yarngpt_is_used_when_spitch_is_not_set(monkeypatch):
+    import asyncio
+    from app import voice
+
+    sent = {}
+
+    class FakeHttp:
+        def __init__(self, **_): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return False
+        def post(self, url, json, headers):
+            sent.update(json, url=url)
+            return type("R", (), {"content": b"mp3", "raise_for_status": lambda self: None})()
+
+    monkeypatch.setattr(voice.settings, "spitch_api_key", "")
+    monkeypatch.setattr(voice.settings, "yarngpt_api_key", "test-key")
+    monkeypatch.setattr(voice.settings, "yarngpt_voice", "")
+    monkeypatch.setattr(voice.httpx, "Client", FakeHttp)
+    assert asyncio.run(voice.tts_synthesize("₦500")) == b"mp3"
+    assert sent["url"] == voice.YARNGPT_URL and sent["text"] == "500 naira" and "voice" not in sent

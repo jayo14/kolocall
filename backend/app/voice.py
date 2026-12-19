@@ -258,10 +258,35 @@ async def spitch_synthesize(text: str, pidgin: bool) -> Optional[bytes]:
     return await asyncio.to_thread(_call)
 
 
+YARNGPT_URL = "https://api.yarngpt.ai/api/v1/streaming/conversation"  # returns audio directly, no polling
+
+
+async def yarngpt_synthesize(text: str) -> Optional[bytes]:
+    """Nigerian voice from YarnGPT, or None to try the next provider."""
+    if not settings.yarngpt_api_key:
+        return None
+    body = {"text": text, "output_format": "mp3"}
+    if settings.yarngpt_voice:  # blank means YarnGPT's own default voice
+        body["voice"] = settings.yarngpt_voice
+
+    def _call() -> Optional[bytes]:
+        try:
+            with httpx.Client(timeout=10.0) as http:
+                resp = http.post(YARNGPT_URL, json=body,
+                                 headers={"Authorization": f"Bearer {settings.yarngpt_api_key}"})
+                resp.raise_for_status()
+                return resp.content
+        except Exception as exc:
+            logger.warning("YarnGPT TTS failed: %s", exc)
+            return None
+
+    return await asyncio.to_thread(_call)
+
+
 async def tts_synthesize(text: str, pidgin: bool = False) -> Optional[bytes]:
     """Return MP3 bytes, or None when the client should use browser speech."""
     text = spoken_text(text)
-    audio = await spitch_synthesize(text, pidgin)
+    audio = await spitch_synthesize(text, pidgin) or await yarngpt_synthesize(text)
     if audio:
         return audio
     if not settings.elevenlabs_api_key:

@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     spitch_voice_english: str = "lucy"
     spitch_voice_pidgin: str = "boma"
 
+    # YarnGPT (Nigerian TTS; used when Spitch is unset or fails)
+    yarngpt_api_key: str = ""
+    yarngpt_voice: str = ""  # an id from GET https://api.yarngpt.ai/api/v1/voices
+
     # App
     app_env: str = "development"
     port: int = 8000

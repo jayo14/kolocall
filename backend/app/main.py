@@ -428,16 +428,26 @@ async def get_call(call_id: str, wk: Workspace = Depends(current_ws)):
     return call
 
 
+class Payment(BaseModel):
+    amount_ngn: Optional[float] = Field(default=None, gt=0)  # blank means everything still owed
+
+
 @app.post("/invoices/{invoice_id}/mark-paid")
-async def mark_paid(invoice_id: str, wk: Workspace = Depends(current_ws)):
+async def mark_paid(invoice_id: str, req: Optional[Payment] = None, wk: Workspace = Depends(current_ws)):
     """Simulated Paystack webhook: PROMISED -> PAID."""
     inv = wk.invoices.get(invoice_id)
     if not inv:
         raise HTTPException(404, "Invoice not found")
     if inv.status != InvoiceStatus.PROMISED:
         raise HTTPException(409, "Only PROMISED invoices can be marked paid")
-    inv.status = InvoiceStatus.PAID
-    await hub.publish(wk.mid, "payment_received", {"invoice_id": inv.id, "amount_ngn": inv.agreed_deposit_ngn})
+    left = inv.amount_ngn - inv.paid_ngn
+    received = req.amount_ngn if req and req.amount_ngn else left
+    if received > left + 0.001:
+        raise HTTPException(422, f"Only ₦{left:,.0f} is still owed")
+    inv.paid_ngn = round(inv.paid_ngn + received, 2)
+    if inv.paid_ngn >= inv.amount_ngn - 0.001:
+        inv.status = InvoiceStatus.PAID  # part payments leave the promise open
+    await hub.publish(wk.mid, "payment_received", {"invoice_id": inv.id, "amount_ngn": received})
     await _push_invoice(wk, inv)
     return _pub(inv)
 
@@ -455,13 +465,13 @@ def _promised(wk: Workspace, invoice_id: str) -> Invoice:
 async def reminder(invoice_id: str, wk: Workspace = Depends(current_ws)):
     """The follow-up message for a promise. The merchant reads it and sends it."""
     inv = _promised(wk, invoice_id)
-    deposit, balance, _ = _agreed_terms(wk, inv)
+    owed = inv.amount_ngn - inv.paid_ngn
     by = date.fromisoformat(inv.promised_balance_iso).strftime("%a %d %b") if inv.promised_balance_iso else "the agreed date"
     lines = [
         f"Hello {inv.customer_name} 👋",
         f"This is a friendly reminder from *{wk.policy.business_name}*.",
         "",
-        f"You planned to pay *₦{balance or deposit:,.0f}* for {inv.item_description} by {by}, "
+        f"You planned to pay *₦{owed:,.0f}* for {inv.item_description} by {by}, "
         "and we have not received your receipt yet.",
         "",
         "What happened, and when can you pay?",
@@ -763,7 +773,7 @@ async def payment_summary(invoice_id: str):
     deposit, balance, due = _agreed_terms(wk, inv)
     return {"business_name": wk.policy.business_name, "item_description": inv.item_description,
             "amount_ngn": inv.amount_ngn, "deposit_ngn": deposit, "balance_ngn": balance,
-            "due_date": due, "paid": inv.status == InvoiceStatus.PAID}
+            "due_date": due, "paid": inv.status == InvoiceStatus.PAID, "received_ngn": inv.paid_ngn}
 
 
 @app.post("/settlement/whatsapp")

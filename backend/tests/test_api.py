@@ -360,7 +360,7 @@ def test_a_late_promise_gets_a_reminder_and_can_be_rescheduled(client):
     client.wk.invoices["inv_001"].promised_balance_iso = "2020-01-01"
     assert client.get("/invoices/inv_001").json()["follow_up_due"] is True
     text = client.get("/invoices/inv_001/reminder").json()["message"]
-    assert "20,000" in text and "What happened, and when can you pay?" in text and "receipt" in text
+    assert "45,000" in text and "What happened, and when can you pay?" in text and "receipt" in text  # nothing recorded as paid
     assert client.post("/invoices/inv_001/promise-date", json={"date": "2020-01-01"}).status_code == 422
     from app.timeutil import due_date
     later = due_date(3).date().isoformat()
@@ -423,3 +423,21 @@ def test_language_can_be_asked_for_or_recognised(client):
     assert languages.detect("mo fẹ́ san owó mi") == "yo" and languages.detect("zan biya gobe") == "ha"
     assert languages.detect("I will pay on Friday, no wahala") is None
     assert languages.word_amounts("egberun merin") == [4000.0] == languages.word_amounts("dubu hudu") == languages.word_amounts("puku anọ")
+
+
+def test_part_payment_keeps_the_balance_owing(client):
+    cid, ws, cm = _open(client)
+    _turns(ws, "I fit drop 25,000 today then balance in 4 days")
+    cm.__exit__(None, None, None)
+    inv = client.post("/invoices/inv_001/mark-paid", json={"amount_ngn": 25000}).json()
+    assert inv["status"] == "PROMISED" and inv["paid_ngn"] == 25000
+    assert "₦20,000" in client.get("/invoices/inv_001/reminder").json()["message"]
+    assert client.post("/invoices/inv_001/mark-paid", json={"amount_ngn": 30000}).status_code == 422
+    inv = client.post("/invoices/inv_001/mark-paid", json={"amount_ngn": 20000}).json()
+    assert inv["status"] == "PAID" and inv["paid_ngn"] == 45000
+
+
+def test_nothing_is_sent_to_the_transcriber_that_it_could_echo():
+    import inspect
+    from app import voice
+    assert "prompt=" not in inspect.getsource(voice.stt_transcribe) and '"prompt"' not in inspect.getsource(voice.stt_transcribe)

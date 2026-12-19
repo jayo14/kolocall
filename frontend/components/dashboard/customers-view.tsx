@@ -63,7 +63,11 @@ function Actions({ inv, busy, onCall, onMessage, onRemind, onPaid, onReset, onRe
   );
 }
 
-const promise = (i: Invoice) => i.status === "PROMISED" && `Pays ${inr(i.agreed_deposit_ngn)} now, rest: ${i.promised_balance_date}`;
+const promise = (i: Invoice) =>
+  i.status === "PAID" ? `Paid ${inr(i.amount_ngn)} in full`
+  : i.status !== "PROMISED" ? false
+  : i.paid_ngn ? `Paid ${inr(i.paid_ngn)}, still owes ${inr(i.amount_ngn - i.paid_ngn)}`
+  : `Pays ${inr(i.agreed_deposit_ngn)} now, rest: ${i.promised_balance_date}`;
 
 export function CustomersView({ invoices, busy, flash, onAdd, onSamples, ...actions }: CustomersProps) {
   const [filter, setFilter] = useState("all");

@@ -9,6 +9,7 @@ export interface Invoice {
   days_overdue: number;
   status: InvoiceStatus;
   agreed_deposit_ngn?: number | null;
+  paid_ngn?: number;
   promised_balance_date?: string | null;
   promised_balance_iso?: string | null;
   follow_up_due?: boolean;
@@ -137,5 +138,8 @@ export async function startDemo() {
     method: "POST",
   });
 }
+
+/** Money received on an invoice. Older paid records carry no figure, so they count in full. */
+export const received = (i: Invoice) => (i.status === "PAID" ? i.amount_ngn : i.paid_ngn ?? 0);
 
 export const inr = (n: number | null | undefined) => `₦${Math.round(n ?? 0).toLocaleString("en-NG")}`;

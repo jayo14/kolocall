@@ -84,7 +84,9 @@ class Store:
             rows = await self.repo.list_invoices(merchant["id"])
             invs = []
             for r in rows:
-                for k in ("amount_ngn", "agreed_deposit_ngn"):
+                if r.get("paid_ngn") is None:
+                    r.pop("paid_ngn", None)
+                for k in ("amount_ngn", "agreed_deposit_ngn", "paid_ngn"):
                     if r.get(k) is not None:
                         r[k] = float(r[k])
                 invs.append(Invoice(**r))

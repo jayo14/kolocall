@@ -14,6 +14,7 @@ interface Summary {
   balance_ngn: number;
   due_date: string;
   paid: boolean;
+  received_ngn?: number;
 }
 
 /** Where the link in the WhatsApp message lands. It shows the deal and collects nothing. */
@@ -31,8 +32,9 @@ export default function PayPage() {
   const rows = data
     ? [
         ["Total", inr(data.amount_ngn)],
-        ["Pay today", inr(data.deposit_ngn)],
-        ...(data.balance_ngn > 0 ? [["Balance", `${inr(data.balance_ngn)} by ${data.due_date}`]] : []),
+        ...(data.received_ngn
+          ? [["Received", inr(data.received_ngn)], ["Still owed", inr(data.amount_ngn - data.received_ngn)]]
+          : [["Pay today", inr(data.deposit_ngn)], ...(data.balance_ngn > 0 ? [["Balance", `${inr(data.balance_ngn)} by ${data.due_date}`]] : [])]),
       ]
     : [];
 

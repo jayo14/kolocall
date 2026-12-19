@@ -46,6 +46,7 @@ class Invoice(BaseModel):
     days_overdue: int
     status: InvoiceStatus = InvoiceStatus.OVERDUE
     agreed_deposit_ngn: Optional[float] = None
+    paid_ngn: float = 0  # money the business says it has received
     promised_balance_date: Optional[str] = None
     promised_balance_iso: Optional[str] = None  # absolute date, Africa/Lagos
     sentiment: Optional[Sentiment] = None

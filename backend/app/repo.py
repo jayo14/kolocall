@@ -16,7 +16,7 @@ from .supabase import supabase_enabled
 
 logger = logging.getLogger("kolocall")
 INVOICE_COLS = ("id", "customer_name", "customer_phone", "item_description", "amount_ngn", "days_overdue",
-                "status", "agreed_deposit_ngn", "promised_balance_date", "promised_balance_iso", "sentiment")
+                "status", "agreed_deposit_ngn", "paid_ngn", "promised_balance_date", "promised_balance_iso", "sentiment")
 
 
 class Repo(Protocol):
@@ -120,8 +120,8 @@ class SupabaseRepo:
         await self._req("PATCH", f"{self.M}?id=eq.{quote(mid, safe='')}", json=patch)
 
     async def list_invoices(self, mid):
-        rows = await self._req("GET", f"{self.I}?select={','.join(INVOICE_COLS)}&merchant_id=eq.{quote(mid, safe='')}&order=created_at.asc")
-        return rows or []
+        rows = await self._req("GET", f"{self.I}?select=*&merchant_id=eq.{quote(mid, safe='')}&order=created_at.asc")
+        return [{k: r.get(k) for k in INVOICE_COLS} for r in rows or []]
 
     async def find_invoice_owner(self, iid):
         rows = await self._req("GET", f"{self.I}?select=merchant_id&limit=1&id=eq.{quote(iid, safe='')}")
@@ -129,7 +129,14 @@ class SupabaseRepo:
 
     async def upsert_invoice(self, mid, inv):
         row = {k: inv.get(k) for k in INVOICE_COLS} | {"merchant_id": mid}
-        await self._req("POST", f"{self.I}?on_conflict=id", prefer="resolution=merge-duplicates", json=row)
+        send = lambda body: self._req("POST", f"{self.I}?on_conflict=id", prefer="resolution=merge-duplicates", json=body)
+        try:
+            await send(row)
+        except httpx.HTTPStatusError as exc:
+            if "paid_ngn" not in exc.response.text:
+                raise
+            logger.warning("Run supabase/add_paid_ngn.sql: payments received are not being saved")
+            await send({k: v for k, v in row.items() if k != "paid_ngn"})
 
     async def delete_invoice(self, mid, iid):
         await self._req("DELETE", f"{self.I}?id=eq.{quote(iid, safe='')}&merchant_id=eq.{quote(mid, safe='')}")

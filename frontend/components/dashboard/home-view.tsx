@@ -4,7 +4,7 @@ import { AlertCircle, ArrowRight, BellRing, Check, Handshake, PhoneCall, Wallet 
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { inr, type Invoice } from "@/lib/api";
+import { inr, received, type Invoice } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { View } from "./nav";
 
@@ -39,11 +39,12 @@ function Stat({ label, value, hint, icon: Icon, onClick }: { label: string; valu
 
 export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSamples, onTestPhone, onRemind }: HomeProps) {
   const unpaid = invoices.filter((i) => i.status !== "PAID");
-  const owed = unpaid.reduce((t, i) => t + i.amount_ngn, 0);
-  const promised = invoices.filter((i) => i.status === "PROMISED" || i.status === "PAID").reduce((t, i) => t + (i.agreed_deposit_ngn ?? 0), 0);
+  const owed = unpaid.reduce((t, i) => t + i.amount_ngn - received(i), 0);
+  const paid = invoices.reduce((t, i) => t + received(i), 0);
+  const promises = invoices.filter((i) => i.status === "PROMISED").length;
   const needsYou = invoices.filter((i) => i.status === "ESCALATED").length;
   const billed = invoices.reduce((t, i) => t + i.amount_ngn, 0);
-  const pct = billed ? Math.min(100, Math.round((promised / billed) * 100)) : 0;
+  const pct = billed ? Math.min(100, Math.round((paid / billed) * 100)) : 0;
   const queue = invoices.filter((i) => i.status === "OVERDUE");
   const late = invoices.filter((i) => i.follow_up_due);
   const called = invoices.some((i) => i.status !== "OVERDUE");
@@ -106,17 +107,17 @@ export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSam
 
       <div className="grid gap-4 @2xl:grid-cols-3">
         <Stat label="Money owed to you" value={inr(owed)} icon={Wallet} hint={`${unpaid.length} ${unpaid.length === 1 ? "customer" : "customers"} yet to pay`} onClick={() => onView("customers")} />
-        <Stat label="Promised to you" value={inr(promised)} icon={Handshake} hint="See who promised" onClick={() => onView("customers")} />
+        <Stat label="Money received" value={inr(paid)} icon={Handshake} hint={promises ? `${promises} ${promises === 1 ? "promise" : "promises"} still open` : "See customers"} onClick={() => onView("customers")} />
         <Stat label="Waiting for you" value={String(needsYou)} icon={AlertCircle} hint={needsYou ? "Please follow up" : "Nothing to do"} onClick={() => onView("customers")} />
       </div>
 
       {billed > 0 && (
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle className="text-base">How much has been promised</CardTitle>
-            <CardDescription>{inr(promised)} out of {inr(billed)} ({pct}%)</CardDescription>
+            <CardTitle className="text-base">How much has been paid</CardTitle>
+            <CardDescription>{inr(paid)} received out of {inr(billed)} ({pct}%) · {inr(billed - paid)} still owed</CardDescription>
           </CardHeader>
-          <CardContent><Progress value={pct} aria-label="Share of money promised" className="h-3 bg-secondary" /></CardContent>
+          <CardContent><Progress value={pct} aria-label="Share of money received" className="h-3 bg-secondary" /></CardContent>
         </Card>
       )}
 

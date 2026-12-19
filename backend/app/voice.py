@@ -34,12 +34,8 @@ def get_groq() -> Optional[Groq]:
         _groq_client = Groq(api_key=settings.groq_api_key)
     return _groq_client
 
-# Whisper copies the style of its prompt, so this is how a customer talks, not instructions.
-# No word lists or business names: on unclear audio Whisper repeats them back as the transcript.
-STT_PROMPT = (
-    "Abeg, I no get all the money now. I fit pay 4k today, then I go balance am on Tuesday. "
-    "Na so e be, I go send am. No wahala, make I run am next tomorrow."
-)
+# No prompt is sent to Whisper on purpose. On unclear audio it repeats the prompt back as the transcript:
+# a sample sentence with an amount and a day once became a "deal" the customer never made.
 
 
 def _unclear(segments) -> bool:
@@ -117,7 +113,6 @@ async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime:
             model="whisper-large-v3",  # the full model hears accented speech better than "turbo"
             # Whisper has no Pidgin code; "en" stops noise being guessed as another language
             language=lang if local else "en",
-            **({} if local else {"prompt": STT_PROMPT}),
             response_format="verbose_json",
             temperature=0.0,
         )

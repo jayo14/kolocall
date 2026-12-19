@@ -1,5 +1,6 @@
 "use client";
 
+import { PaymentDialog } from "@/components/dashboard/payment-dialog";
 import { ReminderDialog } from "@/components/dashboard/reminder-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -127,7 +128,8 @@ export default function Dashboard() {
   const startCall = (id: string) => api("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: id }) }).catch((e) => toast.error(e.message));
   const commitPolicy = (patch: Partial<Policy>) => api("/policy", { method: "POST", body: JSON.stringify(patch) }).catch((e) => toast.error(e.message));
   const endCall = (id: string) => api(`/calls/${id}/end`, { method: "POST" }).catch((e) => toast.error(e.message));
-  const markPaid = (id: string) => api(`/invoices/${id}/mark-paid`, { method: "POST" }).catch((e) => toast.error(e.message));
+  const [payingId, setPayingId] = useState<string | null>(null);
+  const closePayment = useCallback(() => setPayingId(null), []);
   const resetInvoice = (id: string) => api(`/invoices/${id}/reset`, { method: "POST" }).catch((e) => toast.error(e.message));
   const resetAll = () => api("/demo/reset", { method: "POST" }).then(() => toast.success("All customers set back to not paid")).catch((e) => toast.error(e.message));
   const removeInvoice = (inv: Invoice) => api(`/invoices/${inv.id}`, { method: "DELETE" }).catch((e) => toast.error(e.message));
@@ -194,6 +196,7 @@ export default function Dashboard() {
           <Link href="/" aria-label="KoloCall home" className="rounded-lg md:hidden"><LogoMark /></Link>
           <h1 className="font-display min-w-0 flex-1 truncate text-lg font-semibold md:text-xl">{VIEWS.find((v) => v.id === view)?.title}</h1>
           {link !== "live" && <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground"><WifiOff className="size-4" aria-hidden /> Reconnecting…</span>}
+          <PaymentDialog invoice={invoices.find((i) => i.id === payingId) ?? null} onClose={closePayment} />
           <ReminderDialog invoiceId={remindId} onClose={closeReminder} />
           {view === "home" && <Button onClick={() => setAdding(true)} className="max-sm:hidden"><Plus /> Add customer</Button>}
           <AccountMenu
@@ -217,7 +220,7 @@ export default function Dashboard() {
           {view === "customers" && (
             <CustomersView
               invoices={invoices} busy={busy} flash={flash} onAdd={() => setAdding(true)} onSamples={loadSamples}
-              onCall={callCustomer} onMessage={showMessage} onRemind={setRemindId} onPaid={markPaid} onReset={resetInvoice}
+              onCall={callCustomer} onMessage={showMessage} onRemind={setRemindId} onPaid={setPayingId} onReset={resetInvoice}
               onRemove={(inv) => setConfirm({ title: `Delete ${inv.customer_name}?`, body: `Their ${inr(inv.amount_ngn)} record will be removed for good.`, action: "Delete", run: () => removeInvoice(inv) })}
             />
           )}

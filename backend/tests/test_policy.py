@@ -243,3 +243,10 @@ def test_turn_with_nothing_new_does_not_commit_carried_terms():
     a = validate_proposal(turn_id="t4", transcript_customer="hmm wait",
                           proposal=_proposal(), invoice=inv, policy=pol, prior=prior)
     assert not a.is_commitment
+
+
+def test_unclear_turn_reprompts_without_restarting_the_greeting():
+    a = validate_proposal(turn_id="t1", transcript_customer="hmm", proposal=_proposal(),
+                          invoice=_invoice(8000.0), policy=_policy())
+    assert "this is KoloCall" not in a.agent_reply_text
+    assert "how much can you pay today" in a.agent_reply_text

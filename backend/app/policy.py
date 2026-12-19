@@ -155,6 +155,7 @@ def validate_proposal(
         verdict=verdict, proposal=proposal, invoice=invoice, policy=policy,
         offered=offered, balance=balance or 0.0, is_commitment=is_commitment,
         paying_in_full=paying_in_full, over_ext=not within_ext,
+        carried_offer=prior.offered_amount_ngn if prior else None,
     )
 
     # Outbound safety filter: never let a coercive/threatening/shaming reply reach TTS.
@@ -198,7 +199,7 @@ def remember_terms(prior: NegotiationProposal | None, audit: PolicyAudit) -> Neg
 
 
 def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_commitment,
-                 paying_in_full, over_ext) -> str:
+                 paying_in_full, over_ext, carried_offer=None) -> str:
     name = _address(invoice)
     biz = policy.business_name
 
@@ -247,7 +248,13 @@ def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_com
         )
 
     # No money on the table. The model's free text is never spoken: a fixed, audited prompt only.
+    # The greeting already introduced the call, so never restart it mid-conversation.
+    if carried_offer is not None:
+        return (
+            f"Sorry {name}, I didn't get that. I have ₦{carried_offer:,.0f} today. "
+            f"Which day can you clear the ₦{invoice.amount_ngn - carried_offer:,.0f} balance?"
+        )
     return (
-        f"Hello {name}, this is KoloCall for {biz}. Your ₦{invoice.amount_ngn:,.0f} invoice is "
-        f"{invoice.days_overdue} days overdue. How much can you pay today, and when can you clear the balance?"
+        f"Sorry {name}, I didn't get that. Out of the ₦{invoice.amount_ngn:,.0f}, "
+        f"how much can you pay today?"
     )

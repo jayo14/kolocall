@@ -9,6 +9,7 @@ import re
 from decimal import Decimal, ROUND_CEILING
 from typing import List
 
+from . import languages
 from .demo_brain import extract_amounts
 from .disputes import find_dispute, find_opt_out
 from .models import Invoice, LanguageRegister, MerchantPolicy, NegotiationProposal, PolicyAudit
@@ -77,6 +78,7 @@ def validate_proposal(
     policy: MerchantPolicy,
     force_escalate: str | None = None,
     prior: NegotiationProposal | None = None,
+    lang: str = "en",
 ) -> PolicyAudit:
     """`prior` holds terms already validated earlier in the same call, so a deposit
     named in one turn and a date named in the next add up to one deal."""
@@ -156,6 +158,7 @@ def validate_proposal(
         offered=offered, balance=balance or 0.0, is_commitment=is_commitment,
         paying_in_full=paying_in_full, over_ext=not within_ext,
         carried_offer=prior.offered_amount_ngn if prior else None,
+        lang=lang,
     )
 
     # Outbound safety filter: never let a coercive/threatening/shaming reply reach TTS.
@@ -199,12 +202,33 @@ def remember_terms(prior: NegotiationProposal | None, audit: PolicyAudit) -> Neg
 
 
 def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_commitment,
-                 paying_in_full, over_ext, carried_offer=None) -> str:
+                 paying_in_full, over_ext, carried_offer=None, lang="en") -> str:
     """Fixed, audited wording only, in the register the customer is using."""
     name = _address(invoice)
     biz = policy.business_name
     pidgin = proposal.language_register == LanguageRegister.PIDGIN_EN_MIX
     say = lambda pcm, en: pcm if pidgin else en  # noqa: E731
+
+    if lang in languages.LOCAL:
+        floor = min_deposit_floor(invoice.amount_ngn, policy.min_deposit_pct)
+        values = {"name": name, "biz": biz, "days": policy.max_extension_days, "floor": float(floor),
+                  "amount": float(invoice.amount_ngn), "offered": float(offered or 0), "balance": float(balance)}
+        if verdict == "ESCALATED":
+            key = "escalated"
+        elif verdict == "BLOCKED":
+            key = "too_long" if over_ext and (offered is None or offered >= floor) else "too_low"
+            values["what"] = f"₦{offered:,.0f}" if offered is not None else f"₦{0:,.0f}"
+        elif is_commitment:
+            key = "full" if paying_in_full else "deal"
+            values["when"] = languages.day_phrase(lang, proposal.promised_date)
+        elif offered is not None:
+            key, values["balance"] = "ask_date", float(invoice.amount_ngn - offered)
+        elif carried_offer is not None:
+            key = "again_date"
+            values |= {"offered": float(carried_offer), "balance": float(invoice.amount_ngn - carried_offer)}
+        else:
+            key = "again"
+        return languages.say(lang, key, **values)
 
     if verdict == "ESCALATED":
         return say(

@@ -389,3 +389,37 @@ def test_unclear_audio_is_not_treated_as_words():
     assert _unclear([{"avg_logprob": -1.4, "no_speech_prob": 0.2}, {"avg_logprob": -0.2, "no_speech_prob": 0.9}])
     assert not _unclear([{"avg_logprob": -0.3, "no_speech_prob": 0.05}])
     assert not _unclear(None)
+
+
+@pytest.mark.parametrize("lang,offer,date,word", [
+    ("yo", "mo le san egberun mẹ́tàlélógún loni", None, None),
+])
+def test_unknown_yoruba_numbers_are_not_guessed(client, lang, offer, date, word):
+    from app.demo_brain import extract_amounts
+    assert extract_amounts(offer) in ([], [1000.0])
+
+
+@pytest.mark.parametrize("lang,offer,when,expected", [
+    ("yo", "mo le san egberun marundinlogbon loni", "ọjọ́ Ẹtì", "Friday"),
+    ("ha", "zan biya dubu ashirin da biyar yau", "ranar Juma'a", "Friday"),
+    ("ig", "aga m akwu puku iri abuo na ise taa", "na Fraidee", "Friday"),
+])
+def test_a_deal_can_be_made_in_a_local_language(client, lang, offer, when, expected):
+    client.post("/policy", json={"max_extension_days": 14})
+    cid, ws, cm = _open(client)
+    ws.send_text(json.dumps({"type": "language", "lang": lang}))
+    switched = json.loads(ws.receive_text())
+    assert switched["lang"] == lang and "45,000" in switched["text"]
+    asked, done = _turns(ws, offer, when)
+    assert "25,000" in asked[-1]["text"] and asked[-1]["lang"] == lang
+    assert done[-1]["outcome"] == "PROMISED" and "20,000" in done[-1]["text"]
+    assert expected.lower() in client.get("/invoices/inv_001").json()["promised_balance_date"].lower()
+    cm.__exit__(None, None, None)
+
+
+def test_language_can_be_asked_for_or_recognised(client):
+    from app import languages
+    assert languages.requested("abeg speak Yoruba") == "yo"
+    assert languages.detect("mo fẹ́ san owó mi") == "yo" and languages.detect("zan biya gobe") == "ha"
+    assert languages.detect("I will pay on Friday, no wahala") is None
+    assert languages.word_amounts("egberun merin") == [4000.0] == languages.word_amounts("dubu hudu") == languages.word_amounts("puku anọ")

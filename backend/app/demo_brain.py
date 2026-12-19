@@ -9,6 +9,7 @@ import re
 from datetime import datetime
 from typing import Optional
 
+from . import languages
 from .disputes import find_dispute
 from .timeutil import now_lagos
 from .models import (
@@ -62,7 +63,7 @@ def extract_amounts(text: str) -> list[float]:
         candidates.append(value)
     for m in _WORD_AMOUNT.finditer(t):
         candidates.append(_WORD_NUMS[m.group(1).lower()] * 1000.0)
-    return candidates
+    return candidates + languages.word_amounts(text)
 
 
 def extract_amount(text: str) -> Optional[float]:

@@ -45,7 +45,7 @@ const PROMISES = [
 ];
 
 const QUESTIONS = [
-  ["Which languages does it speak?", "Nigerian English and Pidgin. Yoruba, Igbo and Hausa are not supported yet."],
+  ["Which languages does it speak?", "Nigerian English and Pidgin. Yorùbá, Hausa and Igbo are new: the customer can pick one on the call screen."],
   ["Does it ring a normal phone line?", "Not yet. The customer opens KoloCall in their phone’s browser and goes online, then your call rings there. You pair the phone by scanning a QR code or typing a six-letter code."],
   ["What if they do not pay on the date?", "Your dashboard lists them under Follow up today, with a reminder message ready to send on WhatsApp."],
   ["Does KoloCall take the money?", "No. When a deal is agreed it writes a WhatsApp message with the amounts and date, ready for you to send."],

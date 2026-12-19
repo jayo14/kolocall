@@ -10,6 +10,8 @@ import re
 from difflib import SequenceMatcher
 from typing import Iterable, Optional
 
+from . import languages
+
 # Phrase triggers shipped with the product; merchant keywords are merged on top.
 DISPUTE_TRIGGERS = (
     "refund", "damaged", "wrong item", "cancel", "scam",
@@ -53,6 +55,10 @@ def find_dispute(text: str, keywords: Iterable[str] = ()) -> Optional[str]:
     """Return the first un-negated dispute trigger found in `text`, else None."""
     toks = _tokens(text)
     triggers = {t.lower().strip() for t in (*DISPUTE_TRIGGERS, *keywords) if t and t.strip()}
+    folded = languages.fold(text)
+    for phrase in languages.DISPUTE:
+        if re.search(rf"\b{phrase}\b", folded):
+            return phrase
     for trig in sorted(triggers):
         parts = _tokens(trig)
         n = len(parts)
@@ -78,4 +84,5 @@ _OPT_OUT_RE = re.compile("|".join(re.escape(p) for p in _OPT_OUT), re.I)
 
 def find_opt_out(text: str) -> bool:
     """Return True if the customer asks to stop being called or speak to a human."""
-    return bool(_OPT_OUT_RE.search(text or ""))
+    folded = languages.fold(text or "")
+    return bool(_OPT_OUT_RE.search(folded)) or any(p in folded for p in languages.OPT_OUT)

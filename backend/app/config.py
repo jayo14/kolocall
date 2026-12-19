@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     spitch_api_key: str = ""
     spitch_voice_english: str = "lucy"
     spitch_voice_pidgin: str = "boma"
+    spitch_voice_yoruba: str = "sade"
+    spitch_voice_hausa: str = "amina"
+    spitch_voice_igbo: str = "ngozi"
 
     # YarnGPT (Nigerian TTS; used when Spitch is unset or fails)
     yarngpt_api_key: str = ""

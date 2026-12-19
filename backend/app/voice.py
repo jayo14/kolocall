@@ -11,6 +11,7 @@ from groq import Groq
 from .config import settings
 import logging
 
+from . import languages
 from .demo_brain import heuristic_proposal
 from .timeutil import now_lagos
 from .models import NegotiationProposal, MerchantPolicy, Invoice, Sentiment, LanguageRegister
@@ -73,10 +74,40 @@ def is_intelligible(text: str) -> bool:
     return not letters or latin / len(letters) >= 0.8
 
 
-async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime: str = "audio/webm") -> Optional[str]:
+SPITCH_STT_URL = "https://api.spitch.app/v1/transcriptions"
+
+
+async def spitch_transcribe(audio_bytes: bytes, filename: str, mime: str, lang: str) -> Optional[str]:
+    """Spitch hears Yoruba, Hausa and Igbo. None when it is unset or fails."""
+    if not settings.spitch_api_key:
+        return None
+
+    def _call() -> Optional[str]:
+        try:
+            with httpx.Client(timeout=15.0) as http:
+                resp = http.post(SPITCH_STT_URL, data={"language": lang},
+                                 files={"content": (filename, audio_bytes, mime)},
+                                 headers={"Authorization": f"Bearer {settings.spitch_api_key}"})
+                resp.raise_for_status()
+                return (resp.json().get("text") or "").strip()
+        except Exception as exc:
+            logger.warning("Spitch STT failed: %s", exc)
+            return None
+
+    return await asyncio.to_thread(_call)
+
+
+async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime: str = "audio/webm",
+                         lang: str = "en") -> Optional[str]:
     """Transcribe audio via Groq Whisper, tuned for Nigerian English + Pidgin.
     Returns "" when the speech is unclear, None when STT is unavailable (no key / API error)."""
-    if not settings.groq_api_key:
+    local = lang in languages.LOCAL
+    if local:
+        text = await spitch_transcribe(audio_bytes, filename, mime, lang)
+        if text is not None:
+            return text
+    # Whisper is the fallback for Yoruba and Hausa; it does not know Igbo
+    if not settings.groq_api_key or lang == "ig":
         return None
     client = get_groq()
 
@@ -84,8 +115,9 @@ async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime:
         resp = client.audio.transcriptions.create(
             file=(filename, audio_bytes, mime),
             model="whisper-large-v3",  # the full model hears accented speech better than "turbo"
-            prompt=STT_PROMPT,
-            language="en",  # Whisper has no Pidgin code; this stops noise being guessed as another language
+            # Whisper has no Pidgin code; "en" stops noise being guessed as another language
+            language=lang if local else "en",
+            **({} if local else {"prompt": STT_PROMPT}),
             response_format="verbose_json",
             temperature=0.0,
         )
@@ -248,13 +280,17 @@ def spoken_text(text: str) -> str:
     return re.sub(r"₦([\d,]*\d)", r"\1 naira", text)
 
 
-async def spitch_synthesize(text: str, pidgin: bool) -> Optional[bytes]:
+async def spitch_synthesize(text: str, pidgin: bool, lang: str = "en") -> Optional[bytes]:
     """Nigerian-accented voice from Spitch, or None to try the next provider."""
     if not settings.spitch_api_key:
         return None
     body = {"text": text, "format": "mp3",
             "voice": settings.spitch_voice_pidgin if pidgin else settings.spitch_voice_english}
-    if not pidgin:
+    if lang in languages.LOCAL:
+        body["voice"] = {"yo": settings.spitch_voice_yoruba, "ha": settings.spitch_voice_hausa,
+                         "ig": settings.spitch_voice_igbo}[lang]
+        body["language"] = lang
+    elif not pidgin:
         body["language"] = "en"
 
     def _call() -> Optional[bytes]:
@@ -296,10 +332,10 @@ async def yarngpt_synthesize(text: str) -> Optional[bytes]:
     return await asyncio.to_thread(_call)
 
 
-async def tts_synthesize(text: str, pidgin: bool = False) -> Optional[bytes]:
+async def tts_synthesize(text: str, pidgin: bool = False, lang: str = "en") -> Optional[bytes]:
     """Return MP3 bytes, or None when the client should use browser speech."""
     text = spoken_text(text)
-    audio = await spitch_synthesize(text, pidgin) or await yarngpt_synthesize(text)
+    audio = await spitch_synthesize(text, pidgin, lang) or await yarngpt_synthesize(text)
     if audio:
         return audio
     if not settings.elevenlabs_api_key:

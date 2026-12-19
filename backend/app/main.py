@@ -23,7 +23,8 @@ from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
 from .store import Workspace, new_invoice_id, sample_invoices, store
 from .timeutil import due_date, now_lagos
-from .demo_brain import sounds_pidgin
+from . import languages
+from .demo_brain import extract_amounts, sounds_pidgin
 from .voice import brain_negotiate, is_intelligible, sniff_audio, stt_transcribe, tts_synthesize
 
 logger = logging.getLogger("kolocall")
@@ -338,7 +339,8 @@ def _ring_payload(wk: Workspace, c: CallSession) -> dict:
 # --------------------------------------------------------------------------- call lifecycle
 class ClientFrame(BaseModel):
     """Every text frame the phone may send; anything else is rejected by validation."""
-    type: Literal["text", "level", "end"]
+    type: Literal["text", "level", "end", "language"]
+    lang: Literal["en", "yo", "ha", "ig"] = "en"  # "en" covers English and Pidgin
     text: str = Field(default="", max_length=600)
     v: float = Field(default=0.0, ge=0.0, le=1.0)
     who: Literal["customer", "agent"] = "customer"
@@ -511,9 +513,10 @@ async def reset_all(wk: Workspace = Depends(current_ws)):
 
 
 # --------------------------------------------------------------------------- call audio socket
-async def _speak(ws: WebSocket, text: str, pidgin: bool = False, **extra) -> None:
+async def _speak(ws: WebSocket, text: str, pidgin: bool = False, lang: str = "en", **extra) -> None:
     """Send agent text, then audio bytes if ElevenLabs produced any (else the client uses speechSynthesis)."""
-    audio = await tts_synthesize(text, pidgin)
+    audio = await tts_synthesize(text, pidgin, lang)
+    extra["lang"] = lang
     await ws.send_text(json.dumps({"type": "agent", "text": text, "speak": "audio" if audio else "browser", **extra}))
     if audio:
         await ws.send_bytes(audio)
@@ -562,7 +565,19 @@ async def call_websocket(ws: WebSocket, call_id: str):
     turn, blocked, stalled = 0, 0, 0
     terms = None  # deposit/date already accepted in this call
     pidgin_call = False  # once the customer speaks Pidgin, the agent stays in Pidgin
+    lang = "en"  # "en" (English or Pidgin), "yo", "ha" or "ig"
     closed = False
+
+    async def switch_to(new: str) -> None:
+        nonlocal lang, pidgin_call
+        lang, pidgin_call = new, False
+        line = (languages.say(new, "switch", name=inv.customer_name.split()[0], amount=float(inv.amount_ngn))
+                if new in languages.LOCAL else
+                f"No wahala. We fit continue. Out of the ₦{inv.amount_ngn:,.0f}, how much you fit pay today?")
+        history.append({"speaker": "agent", "text": line})
+        await hub.publish(wk.mid, "transcript", {"call_id": call_id, "turn": turn, "speaker": "agent", "text": line})
+        await _speak(ws, line, lang=new, final=False)
+
     try:
         while True:
             msg = await ws.receive()
@@ -580,13 +595,14 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 await ws.send_text(json.dumps({"type": "thinking"}))
                 await hub.publish(wk.mid, "agent_state", {"call_id": call_id, "state": "transcribing"}, remote=False, keep=False)
                 filename, mime = sniff_audio(audio)
-                text = await stt_transcribe(audio, filename=filename, mime=mime)
+                text = await stt_transcribe(audio, filename=filename, mime=mime, lang=lang)
                 if text is None:
                     await ws.send_text(json.dumps({"type": "stt_unavailable"}))
                     continue
                 if not text or not is_intelligible(text):  # say so, and don't count it as a turn
-                    await _speak(ws, "Sorry, I no hear you well. Abeg say am again.",
-                                 pidgin=True, final=False)
+                    sorry = (languages.say(lang, "unclear") if lang in languages.LOCAL
+                             else "Sorry, I no hear you well. Abeg say am again.")
+                    await _speak(ws, sorry, pidgin=True, lang=lang, final=False)
                     continue
             elif msg.get("text") is not None:
                 try:
@@ -599,6 +615,10 @@ async def call_websocket(ws: WebSocket, call_id: str):
                     continue
                 if frame.type == "end":
                     break
+                if frame.type == "language":
+                    if frame.lang != lang:
+                        await switch_to(frame.lang)
+                    continue
                 text, t0 = frame.text.strip(), time.perf_counter()
             else:
                 continue
@@ -615,18 +635,34 @@ async def call_websocket(ws: WebSocket, call_id: str):
             await hub.publish(wk.mid, "transcript", {"call_id": call_id, "turn": turn, "speaker": "customer", "text": text})
             await ws.send_text(json.dumps({"type": "customer", "text": text}))
 
+            asked = languages.requested(text)
+            if asked and asked != lang:  # "speak Yoruba" is a request, not an offer
+                await switch_to(asked)
+                continue
+            if lang == "en":
+                lang = languages.detect(text) or lang
+
             proposal, _ = await brain_negotiate(
                 transcript_customer=text, invoice=inv, policy=policy, conversation_history=history,
             )
             pidgin_call = pidgin_call or sounds_pidgin(text) or proposal.language_register == LanguageRegister.PIDGIN_EN_MIX
             if pidgin_call:
                 proposal.language_register = LanguageRegister.PIDGIN_EN_MIX
+            if lang in languages.LOCAL:  # our word lists beat the model's guess for these languages
+                heard = extract_amounts(text)
+                label, days = languages.local_days(text, lang, now_lagos().weekday())
+                update = {}
+                if proposal.offered_amount_ngn is None and heard:
+                    update["offered_amount_ngn"] = heard[0]
+                if days is not None:
+                    update |= {"promised_days": days, "promised_date": label}
+                proposal = proposal.model_copy(update=update)
             if session.status != "ACTIVE":  # the merchant hung up while the agent was thinking
                 break
             history.append({"speaker": "customer", "text": text})
             def _validate(force: Optional[str] = None):
                 return validate_proposal(
-                    turn_id=f"turn_{turn:02d}", transcript_customer=text, proposal=proposal,
+                    turn_id=f"turn_{turn:02d}", transcript_customer=text, proposal=proposal, lang=lang,
                     invoice=inv, policy=policy, force_escalate=force, prior=terms,
                 )
 
@@ -666,7 +702,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 inv.agreed_deposit_ngn = audit.extracted_terms.offered_amount_ngn
                 inv.promised_balance_date, inv.promised_balance_iso = _due_label(audit.extracted_terms)
 
-            await _speak(ws, audit.agent_reply_text,
+            await _speak(ws, audit.agent_reply_text, lang=lang,
                          pidgin=proposal.language_register == LanguageRegister.PIDGIN_EN_MIX,
                          verdict=audit.verdict, final=outcome is not None,
                          outcome=outcome, latency_ms=latency_ms)

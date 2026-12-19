@@ -37,6 +37,7 @@ export default function CallPage() {
   const [embedded, setEmbedded] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const [lang, setLang] = useState("en");
   const streamRef = useRef<MediaStream | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const vadRef = useRef<ReturnType<typeof createVad> | null>(null);
@@ -184,6 +185,12 @@ export default function CallPage() {
     wsRef.current.send(b);
   }, []);
 
+  const chooseLanguage = (code: string) => {
+    if (wsRef.current?.readyState !== WebSocket.OPEN) return;
+    setLang(code);
+    wsRef.current.send(JSON.stringify({ type: "language", lang: code }));
+  };
+
   const sendText = useCallback((text: string) => {
     const t = text.trim();
     if (!t || wsRef.current?.readyState !== WebSocket.OPEN) return;
@@ -194,7 +201,7 @@ export default function CallPage() {
   const accept = async () => {
     const r = ringRef.current; if (!r) return;
     navigator.vibrate?.(0);
-    setStage("ACTIVE"); setSecs(0); setBubbles([]); setOutcome(null); pendingFinal.current = null;
+    setStage("ACTIVE"); setSecs(0); setLang("en"); setBubbles([]); setOutcome(null); pendingFinal.current = null;
     audioEl.current?.play().catch(() => {}); // unlock <audio> inside the tap gesture
 
     // microphone (optional: typed replies still work if denied)
@@ -226,6 +233,7 @@ export default function CallPage() {
         thinkingRef.current = false; setAgentState("listening"); setShowType(true);
         setNotice("Speech-to-text is offline. Type your reply instead.");
       } else if (m.type === "agent") {
+        if (m.lang) setLang(m.lang);
         thinkingRef.current = false; speakingRef.current = true; setAgentState("speaking");
         setBubbles((b) => [...b, { who: "agent", text: m.text, tag: m.verdict }]);
         pendingFinal.current = { final: !!m.final, outcome: m.outcome ?? null };
@@ -394,16 +402,25 @@ export default function CallPage() {
   return withAudio(
     <main className={`${shell} relative h-dvh`}>
       {Link}
-      <header className="text-center [@media(max-height:700px)]:pt-4">
+      <header className="text-center [@media(max-height:700px)]:mb-2 [@media(max-height:700px)]:pt-4">
         <LogoMark className="mx-auto mb-3 h-16 w-16 [@media(max-height:700px)]:hidden" />
         <h2 className="text-lg font-semibold">KoloCall · {ring?.business_name}</h2>
         <div className="num mt-1 text-3xl font-semibold tracking-wider">{fmt(secs)}</div>
         <div className={`mt-1 text-xs ${agentState === "speaking" ? "text-navy-700" : agentState === "thinking" ? "text-navy-700" : "text-slate-600"}`}>{label}</div>
       </header>
 
-      <div className="my-5 flex h-20 [@media(max-height:700px)]:my-2 [@media(max-height:700px)]:h-8 shrink-0 items-center justify-center gap-[3px]" aria-hidden>
+      <div className="my-5 flex h-20 [@media(max-height:700px)]:hidden shrink-0 items-center justify-center gap-[3px]" aria-hidden>
         {bars.map((h, i) => (
           <span key={i} className={`eq-bar w-[5px] rounded-full ${agentState === "speaking" ? "bg-lime-400" : agentState === "thinking" ? "bg-lime-400" : "bg-navy-500"}`} style={{ height: `${h * 100}%` }} />
+        ))}
+      </div>
+
+      <div className="mb-2 flex justify-center gap-1.5" role="group" aria-label="Language">
+        {[["en", "English / Pidgin"], ["yo", "Yorùbá"], ["ha", "Hausa"], ["ig", "Igbo"]].map(([code, label]) => (
+          <button key={code} type="button" onClick={() => chooseLanguage(code)} aria-pressed={lang === code}
+            className={`min-h-9 rounded-full border px-3 text-xs font-medium ${lang === code ? "border-navy-900 bg-navy-900 text-white" : "border-line bg-white text-navy-900"}`}>
+            {label}
+          </button>
         ))}
       </div>
 

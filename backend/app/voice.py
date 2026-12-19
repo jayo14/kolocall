@@ -1,4 +1,4 @@
-"""Voice pipeline: STT (Groq Whisper) -> Brain (Groq gpt-oss-120b) -> TTS (ElevenLabs)."""
+"""Voice pipeline: STT (ElevenLabs Scribe, then Groq Whisper) -> Brain (Groq gpt-oss-120b) -> TTS (ElevenLabs)."""
 
 import asyncio
 import json
@@ -93,15 +93,47 @@ async def spitch_transcribe(audio_bytes: bytes, filename: str, mime: str, lang: 
     return await asyncio.to_thread(_call)
 
 
+SCRIBE_URL = "https://api.elevenlabs.io/v1/speech-to-text"
+
+
+async def scribe_transcribe(audio_bytes: bytes, filename: str, mime: str, lang: str) -> Optional[str]:
+    """ElevenLabs Scribe, told which languages may be mixed in. None when it is unset or fails."""
+    if not settings.elevenlabs_api_key:
+        return None
+    # the call's language leads; the others stay open so a customer can switch mid-call
+    data = {"model_id": "scribe_v3", "tag_audio_events": "false", "language_code": lang,
+            "secondary_language_codes": ["en"] if lang in languages.LOCAL else list(languages.LOCAL)}
+
+    def _call() -> Optional[str]:
+        try:
+            with httpx.Client(timeout=10.0) as http:
+                resp = http.post(SCRIBE_URL, data=data, files={"file": (filename, audio_bytes, mime)},
+                                 headers={"xi-api-key": settings.elevenlabs_api_key})
+                resp.raise_for_status()
+                body = resp.json()
+        except Exception as exc:
+            logger.warning("Scribe STT failed: %s", exc)
+            return None
+        words = [w for w in body.get("words") or [] if w.get("type") == "word"]
+        if words and all(w.get("logprob", 0) < -1.0 for w in words):
+            return ""  # it doubts every word: do not pass a guess on as speech
+        return (body.get("text") or "").strip()
+
+    return await asyncio.to_thread(_call)
+
+
 async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime: str = "audio/webm",
                          lang: str = "en") -> Optional[str]:
-    """Transcribe audio via Groq Whisper, tuned for Nigerian English + Pidgin.
+    """Transcribe Nigerian English, Pidgin, Yoruba, Hausa or Igbo.
     Returns "" when the speech is unclear, None when STT is unavailable (no key / API error)."""
     local = lang in languages.LOCAL
     if local:
         text = await spitch_transcribe(audio_bytes, filename, mime, lang)
         if text is not None:
             return text
+    text = await scribe_transcribe(audio_bytes, filename, mime, lang)
+    if text is not None:
+        return text
     # Whisper is the fallback for Yoruba and Hausa; it does not know Igbo
     if not settings.groq_api_key or lang == "ig":
         return None
@@ -139,8 +171,11 @@ You are negotiating payment for an OVERDUE invoice. You must:
 3. Disclose upfront that this is an automated AI call on behalf of the business, and the call is transcribed.
 
 Your JSON output must have exactly these keys:
-- intent: "offer_partial" | "request_extension" | "cant_pay" | "ask_amount" | "ask_who" | "acknowledge" | "unclear" | "dispute" | "escalate"
-  (cant_pay: no or little money; ask_amount: asks what or how much is owed; ask_who: asks who is calling)
+- intent: "offer_partial" | "request_extension" | "agree" | "already_paid" | "ask_how_to_pay" | "cant_pay" | "ask_amount" | "ask_who" | "acknowledge" | "unclear" | "dispute" | "escalate"
+  (agree: says yes to what the agent just asked; already_paid: says the money has ALREADY been paid or sent;
+  ask_how_to_pay: asks for the account number or how to pay; cant_pay: no or little money;
+  ask_amount: asks what or how much is owed; ask_who: asks who is calling)
+- language: "en" | "pcm" | "yo" | "ha" | "ig" (the language customer_said is mostly in; pcm is Nigerian Pidgin)
 - offered_amount_ngn: number or null
 - promised_date: string or null
 - promised_days: integer or null (days from "today" in the input until the customer says they will pay the balance; the same weekday as today means 7)
@@ -153,7 +188,10 @@ Reading Nigerian speech: "4k" is 4000. "next tomorrow" is 2 days from today. "ma
 are offers or promises. "I get 4k" means they have 4000; "I go send am" means they will send it.
 The text comes from speech recognition of Nigerian English or Pidgin over a phone and may contain misheard words.
 Judge intent from what the person most likely said (for example "I do have money" in reply to a payment question
-may be a misheard "I don't have money"). Use "unclear" only when you cannot tell. A day named with "maybe" still counts as the date the customer proposed.
+may be a misheard "I don't have money"). Speech recognition writes Pidgin "I don pay" as "I don't pay", may write
+"Monday" as "moon di", "PM" for "pay am", and mangles Yoruba, Hausa and Igbo words. Read conversation_history to see
+what the agent just asked, and take the most sensible meaning as an answer to it: if it asked which day, a garbled
+day name is that day (Yoruba "ojo aje"/"ojo aji" is Monday). Use "unclear" only when no sensible reading exists. A day named with "maybe" still counts as the date the customer proposed.
 
 Rules:
 - Be warm but firm. Never promise anything outside merchant policy; the deterministic validator will block you anyway.
@@ -239,6 +277,7 @@ async def brain_negotiate(
             sentiment=_enum(Sentiment, data.get("sentiment"), Sentiment.COOPERATIVE),
             language_register=_enum(LanguageRegister, data.get("language_register"), LanguageRegister.MIXED),
             reply_text=str(data.get("reply_text") or ""),
+            language=data.get("language") if data.get("language") in ("en", "pcm", *languages.LOCAL) else None,
         )
         return proposal, raw
     except Exception as exc:  # LLM down / bad JSON: degrade to heuristics, never drop the call

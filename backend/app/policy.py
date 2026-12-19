@@ -21,6 +21,16 @@ _HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle", "iya", "baba"
 
 _FULL_PAYMENT = re.compile(r"\b(in full|full (amount|payment)|everything|all of it|the whole|entire)\b", re.I)
 
+# The customer's own words for "the money has gone already" ("I don pay" is often transcribed "I don't pay")
+_PAID = re.compile(r"\b(i(['’]ve| have)?( already| just)? (paid|sent|transferred)|don (pay|send|transfer)"
+                   r"|already (paid|sent|transferred)|pa(y|id) [\w ]{0,20}already)\b", re.I)
+_PROMISE = re.compile(r"\b(i|we)( go| fit| will| can| wan| want to|['’]ll) (pay|drop|send|give|transfer|balance)\b", re.I)
+
+
+def says_already_paid(text: str) -> bool:
+    return bool(_PAID.search(text))
+
+
 # Outbound safety: deterministic blocklist for anything the agent is about to say.
 # Coercive, threatening, shaming, or contact-scraping language is never allowed.
 _UNSAFE = (
@@ -107,6 +117,13 @@ def validate_proposal(
         reasons.append(f"dispute keyword “{hit}” detected in customer utterance" if hit
                        else "model flagged a dispute (escalating conservatively)")
 
+    # their words must say it; the model's reading is only needed when a promise is in there too
+    already_paid = says_already_paid(transcript_customer) and (
+        proposal.intent == "already_paid" or not _PROMISE.search(transcript_customer))
+    if already_paid and verdict != "ESCALATED":
+        verdict = "ESCALATED"
+        reasons.append("customer says they have already paid; check before asking again")
+
     amount = invoice.amount_ngn
     grounded, note = ground_offer(transcript_customer, proposal.offered_amount_ngn, amount)
     if note:
@@ -115,6 +132,10 @@ def validate_proposal(
     if proposal.offered_amount_ngn is None:
         # a "yes" to the amount we just named, or "half": both are the customer's own words
         named = accepted or (round(amount / 2, 2) if _HALF.search(transcript_customer) else None)
+        # "I go pay the 25K": one amount with a plain promise counts even if the model missed it
+        said = set(extract_amounts(transcript_customer))
+        if not named and len(said) == 1 and _PROMISE.search(transcript_customer):
+            named = said.pop()
         if named:
             proposal = proposal.model_copy(update={"offered_amount_ngn": named})
     if prior is not None:
@@ -174,7 +195,7 @@ def validate_proposal(
         offered=offered, balance=balance or 0.0, is_commitment=is_commitment,
         paying_in_full=paying_in_full, over_ext=not within_ext,
         carried_offer=prior.offered_amount_ngn if prior else None,
-        lang=lang, intent=detect_intent(transcript_customer) or proposal.intent,
+        lang=lang, already_paid=already_paid, intent=detect_intent(transcript_customer) or proposal.intent,
     )
 
     # Outbound safety filter: never let a coercive/threatening/shaming reply reach TTS.
@@ -217,8 +238,17 @@ def remember_terms(prior: NegotiationProposal | None, audit: PolicyAudit) -> Neg
     return prior.model_copy(update=update)
 
 
+def rephrase(invoice: Invoice, policy: MerchantPolicy, pidgin: bool) -> str:
+    """Used instead of saying the very same "I no catch that" twice in a row."""
+    least = f"₦{min_deposit_floor(invoice.amount_ngn, policy.min_deposit_pct):,.0f}"
+    if pidgin:
+        return f"Make we do am simple, {_address(invoice)}. You fit pay {least} today? Answer yes or no."
+    return f"Let's keep it simple, {_address(invoice)}. Can you pay {least} today? Yes or no."
+
+
 def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_commitment,
-                 paying_in_full, over_ext, carried_offer=None, lang="en", intent="") -> str:
+                 paying_in_full, over_ext, carried_offer=None, lang="en", intent="",
+                 already_paid=False) -> str:
     """Fixed, audited wording only, in the register the customer is using."""
     name = _address(invoice)
     biz = policy.business_name
@@ -245,6 +275,12 @@ def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_com
         else:
             key = "again"
         return languages.say(lang, key, **values)
+
+    if verdict == "ESCALATED" and already_paid:
+        return say(
+            f"Thank you, {name}. I go tell {biz} make dem check your payment and reach you. Abeg keep your receipt.",
+            f"Thank you, {name}. I'll ask {biz} to check your payment and reach you. Please keep your receipt.",
+        )
 
     if verdict == "ESCALATED":
         return say(
@@ -310,6 +346,11 @@ def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_com
         return say(
             f"I be KoloCall, automated assistant for {biz}. I dey call about your {total}. How much you fit pay today?",
             f"I'm KoloCall, an automated assistant for {biz}, calling about your {total}. How much can you pay today?",
+        )
+    if intent == "ask_how_to_pay":
+        return say(
+            f"I go send the payment details for WhatsApp once we agree, {name}. You fit pay {least} today?",
+            f"I'll send the payment details on WhatsApp once we agree, {name}. Can you pay {least} today?",
         )
     if intent == "ask_amount":
         return say(

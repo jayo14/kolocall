@@ -259,3 +259,22 @@ def test_reply_follows_customer_register():
     english = pidgin.model_copy(update={"language_register": LanguageRegister.NIGERIAN_ENGLISH})
     assert "Which day you go" in validate_proposal(proposal=pidgin, **kw).agent_reply_text
     assert "When exactly can you" in validate_proposal(proposal=english, **kw).agent_reply_text
+
+
+def test_already_paid_and_missed_amounts():
+    from app.models import Invoice, MerchantPolicy, NegotiationProposal
+    inv = Invoice(id="i", customer_name="Papa Emeka", customer_phone="0800000000",
+                  item_description="garri", amount_ngn=25000, days_overdue=7)
+    pol = MerchantPolicy(id="m", business_name="Iya Ope")
+
+    def run(said, intent):
+        return validate_proposal(turn_id="t", transcript_customer=said, invoice=inv, policy=pol,
+                                 proposal=NegotiationProposal(intent=intent, reply_text=""))
+
+    for said in ("I paid 25,000 today", "I don pay the money already", "I don't pay the money already"):
+        assert run(said, "already_paid").verdict == "ESCALATED", said
+    assert run("I paid 25,000 today. Send me your account number.", "offer_partial").verdict == "ESCALATED"
+    # the model alone cannot claim a payment the words do not support
+    assert run("I go pay tomorrow", "already_paid").verdict == "PASS"
+    assert run("I go pay the 25K.", "unclear").is_commitment
+    assert not run("is it 25k or 10k", "unclear").is_commitment

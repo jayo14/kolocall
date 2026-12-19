@@ -55,8 +55,13 @@ def detect_intent(text: str) -> Optional[str]:
     return next((name for name, rx in _INTENTS.items() if rx.search(text)), None)
 
 
+def agrees(text: str) -> bool:
+    """Nothing in the words rules out a yes: no refusal, no other amount."""
+    return not _NOT_YES.search(text) and not extract_amounts(text)
+
+
 def says_yes(text: str) -> bool:
-    return bool(_YES.search(text)) and not _NOT_YES.search(text) and not extract_amounts(text)
+    return bool(_YES.search(text)) and agrees(text)
 
 _AMOUNT = re.compile(
     r"(?:₦|ngn\s*|n\s?)?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|thousand|naira)?", re.IGNORECASE

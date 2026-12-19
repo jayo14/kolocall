@@ -25,3 +25,6 @@ pnpm-debug.log*
 # Frontend
 frontend/.taste-skill/                                                   
     frontend/shots/   
+
+# local session transcript
+transcript.md

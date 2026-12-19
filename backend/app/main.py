@@ -22,7 +22,7 @@ from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
 from .store import Workspace, new_invoice_id, sample_invoices, store
 from .timeutil import due_date
-from .voice import brain_negotiate, sniff_audio, stt_transcribe, tts_synthesize
+from .voice import brain_negotiate, is_intelligible, sniff_audio, stt_transcribe, tts_synthesize
 
 logger = logging.getLogger("kolocall")
 
@@ -512,6 +512,9 @@ async def call_websocket(ws: WebSocket, call_id: str):
                                             names=f"{inv.customer_name}, {policy.business_name}")
                 if text is None:
                     await ws.send_text(json.dumps({"type": "stt_unavailable"}))
+                    continue
+                if not is_intelligible(text):  # say so, and don't count it as a turn
+                    await _speak(ws, "Sorry, I no hear you well. Abeg say am again.", final=False)
                     continue
             elif msg.get("text") is not None:
                 try:

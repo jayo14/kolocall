@@ -16,7 +16,19 @@ from .models import (
 )
 
 _WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-_PIDGIN = ["abeg", "omo", "wahala", "dey", "wetin", "no get", "i go", "fit ", "na ", " o,", " o.", " o ", "sef", "oga", "make i", "dem", "pikin"]
+# Grammar that marks Pidgin. Word-bounded so English ("that doesn't fit", "I know") does not trigger it.
+_PIDGIN = re.compile(
+    r"\b(abeg|omo|wahala|dey|wetin|abi|shey|sef|oga|pikin|comot|una|wey|dem|don(?!['’])|no be|na|make i|no too|no get"
+    r"|i no|(i|we|you|e) (no )?(go|fit) (pay|send|balance|drop|give|do|run|settle|complete)"
+    r"|(i|we|you|e) (no )?fit|(pay|send|give|do|balance|drop|run|settle) am|i get am|i go)\b",
+    re.IGNORECASE,
+)
+
+
+def sounds_pidgin(text: str) -> bool:
+    return bool(_PIDGIN.search(text))
+
+
 _HESITANT = ["no money", "never complete", "not complete", "wait", "later", "next time", "struggling", "hard", "no get"]
 _WORD_NUMS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10, "fifteen": 15,
               "twenty": 20, "twenty five": 25, "thirty": 30, "forty": 40, "fifty": 50}
@@ -92,7 +104,7 @@ def heuristic_proposal(transcript: str, invoice: Invoice, policy: MerchantPolicy
     amount = extract_amount(transcript)
     label, days = extract_when(transcript, today)
     dispute = find_dispute(transcript, policy.dispute_keywords) is not None
-    pidgin = any(p in f" {t} " for p in _PIDGIN)
+    pidgin = sounds_pidgin(transcript)
     hesitant = any(h in t for h in _HESITANT)
 
     if dispute:

@@ -23,6 +23,7 @@ from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
 from .store import Workspace, new_invoice_id, sample_invoices, store
 from .timeutil import due_date, now_lagos
+from .demo_brain import sounds_pidgin
 from .voice import brain_negotiate, is_intelligible, sniff_audio, stt_transcribe, tts_synthesize
 
 logger = logging.getLogger("kolocall")
@@ -560,6 +561,7 @@ async def call_websocket(ws: WebSocket, call_id: str):
 
     turn, blocked, stalled = 0, 0, 0
     terms = None  # deposit/date already accepted in this call
+    pidgin_call = False  # once the customer speaks Pidgin, the agent stays in Pidgin
     closed = False
     try:
         while True:
@@ -578,12 +580,11 @@ async def call_websocket(ws: WebSocket, call_id: str):
                 await ws.send_text(json.dumps({"type": "thinking"}))
                 await hub.publish(wk.mid, "agent_state", {"call_id": call_id, "state": "transcribing"}, remote=False, keep=False)
                 filename, mime = sniff_audio(audio)
-                text = await stt_transcribe(audio, filename=filename, mime=mime,
-                                            names=f"{inv.customer_name}, {policy.business_name}")
+                text = await stt_transcribe(audio, filename=filename, mime=mime)
                 if text is None:
                     await ws.send_text(json.dumps({"type": "stt_unavailable"}))
                     continue
-                if not is_intelligible(text):  # say so, and don't count it as a turn
+                if not text or not is_intelligible(text):  # say so, and don't count it as a turn
                     await _speak(ws, "Sorry, I no hear you well. Abeg say am again.",
                                  pidgin=True, final=False)
                     continue
@@ -617,6 +618,9 @@ async def call_websocket(ws: WebSocket, call_id: str):
             proposal, _ = await brain_negotiate(
                 transcript_customer=text, invoice=inv, policy=policy, conversation_history=history,
             )
+            pidgin_call = pidgin_call or sounds_pidgin(text) or proposal.language_register == LanguageRegister.PIDGIN_EN_MIX
+            if pidgin_call:
+                proposal.language_register = LanguageRegister.PIDGIN_EN_MIX
             if session.status != "ACTIVE":  # the merchant hung up while the agent was thinking
                 break
             history.append({"speaker": "customer", "text": text})

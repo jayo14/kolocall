@@ -365,3 +365,27 @@ def test_a_late_promise_gets_a_reminder_and_can_be_rescheduled(client):
     from app.timeutil import due_date
     later = due_date(3).date().isoformat()
     assert client.post("/invoices/inv_001/promise-date", json={"date": later}).json()["follow_up_due"] is False
+
+
+def test_agent_switches_to_pidgin_at_once_and_stays_there(client):
+    cid, ws, cm = _open(client)
+    first, second = _turns(ws, "I no too guide now", "hmm, let me think about it")
+    assert "I no catch that" in first[-1]["text"]
+    assert "I no catch that" in second[-1]["text"]
+    cm.__exit__(None, None, None)
+
+
+def test_pidgin_is_recognised_without_catching_plain_english():
+    from app.demo_brain import sounds_pidgin
+    for said in ("I no too guide now", "I get, I get 4k, I fit pay am now", "Na tuesday, I go send am"):
+        assert sounds_pidgin(said), said
+    for said in ("I don't know yet", "That amount does not fit my budget", "I will send it on Tuesday",
+                 "I get paid on Friday", "Can I pay half now?"):
+        assert not sounds_pidgin(said), said
+
+
+def test_unclear_audio_is_not_treated_as_words():
+    from app.voice import _unclear
+    assert _unclear([{"avg_logprob": -1.4, "no_speech_prob": 0.2}, {"avg_logprob": -0.2, "no_speech_prob": 0.9}])
+    assert not _unclear([{"avg_logprob": -0.3, "no_speech_prob": 0.05}])
+    assert not _unclear(None)

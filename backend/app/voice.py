@@ -33,8 +33,24 @@ def get_groq() -> Optional[Groq]:
         _groq_client = Groq(api_key=settings.groq_api_key)
     return _groq_client
 
+# Whisper copies the style of its prompt, so this is how a customer talks, not instructions.
+# No word lists or business names: on unclear audio Whisper repeats them back as the transcript.
+STT_PROMPT = (
+    "Abeg, I no get all the money now. I fit pay 4k today, then I go balance am on Tuesday. "
+    "Na so e be, I go send am. No wahala, make I run am next tomorrow."
+)
+
+
+def _unclear(segments) -> bool:
+    """True when Whisper itself doubts that anyone said anything it could make out."""
+    segs = [s if isinstance(s, dict) else s.model_dump() for s in segments or []]
+    return bool(segs) and all(
+        s.get("avg_logprob", 0) < -1.0 or s.get("no_speech_prob", 0) > 0.6 for s in segs
+    )
+
+
 # ---------------------------------------------------------------------------
-# STT — Groq whisper-large-v3-turbo (FR-2.1)
+# STT — Groq whisper-large-v3 (FR-2.1)
 # ---------------------------------------------------------------------------
 def sniff_audio(data: bytes) -> Tuple[str, str]:
     """Pick filename/MIME from magic bytes: Chrome sends WebM, iOS Safari sends MP4, Firefox Ogg."""
@@ -57,10 +73,9 @@ def is_intelligible(text: str) -> bool:
     return not letters or latin / len(letters) >= 0.8
 
 
-async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime: str = "audio/webm",
-                         names: str = "") -> Optional[str]:
+async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime: str = "audio/webm") -> Optional[str]:
     """Transcribe audio via Groq Whisper, tuned for Nigerian English + Pidgin.
-    Returns None when STT is unavailable (no key / API error)."""
+    Returns "" when the speech is unclear, None when STT is unavailable (no key / API error)."""
     if not settings.groq_api_key:
         return None
     client = get_groq()
@@ -68,17 +83,14 @@ async def stt_transcribe(audio_bytes: bytes, filename: str = "audio.webm", mime:
     def _transcribe() -> str:
         resp = client.audio.transcriptions.create(
             file=(filename, audio_bytes, mime),
-            model="whisper-large-v3-turbo",
-            prompt=(
-                "Transcribe Nigerian English and Pidgin conversation. "
-                "Vocabulary: abeg, balance, alert, network, weekend, transfer, "
-                "no wahala, omo, fit, send, today, Friday, balance, kobo, naira. "
-                f"Names: {names}."
-            ),
-            language="en",  # stops noise being guessed as another language
-            response_format="json",
+            model="whisper-large-v3",  # the full model hears accented speech better than "turbo"
+            prompt=STT_PROMPT,
+            language="en",  # Whisper has no Pidgin code; this stops noise being guessed as another language
+            response_format="verbose_json",
             temperature=0.0,
         )
+        if _unclear(getattr(resp, "segments", None)):
+            return ""
         return (resp.text or "").strip()
 
     try:
@@ -110,7 +122,8 @@ Your JSON output must have exactly these keys:
 - reply_text: your spoken reply (one short sentence, natural Nigerian English/Pidgin)
 
 Reading Nigerian speech: "4k" is 4000. "next tomorrow" is 2 days from today. "make I pay", "I fit drop", "I go balance"
-are offers or promises. A day named with "maybe" still counts as the date the customer proposed.
+are offers or promises. "I get 4k" means they have 4000; "I go send am" means they will send it.
+The text comes from speech recognition and may contain misheard words. A day named with "maybe" still counts as the date the customer proposed.
 
 Rules:
 - Be warm but firm. Never promise anything outside merchant policy; the deterministic validator will block you anyway.

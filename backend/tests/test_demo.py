@@ -45,3 +45,7 @@ def test_demo_rate_limit():
     statuses = [_post_demo().status_code for _ in range(15)]
     assert 429 in statuses, f"expected a 429 somewhere, got {statuses}"
     assert statuses.count(200) <= 12  # never more than the limit allows
+
+def test_next_tomorrow_means_two_days():
+    from app.demo_brain import extract_when
+    assert extract_when("I go pay next tomorrow") == ("next tomorrow", 2)

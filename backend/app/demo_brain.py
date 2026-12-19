@@ -72,7 +72,9 @@ def extract_when(text: str, today: Optional[datetime] = None) -> tuple[Optional[
         return f"in {m.group(1)} weeks", n
     if "next week" in t:
         return "next week", 7
-    if "tomorrow" in t:
+    if "next tomorrow" in t:  # Nigerian English / Pidgin: the day after tomorrow
+        return "next tomorrow", 2
+    if "tomorrow" in t or "tomoro" in t:
         return "tomorrow", 1
     if "weekend" in t:
         return "this weekend", (5 - today.weekday()) % 7 or 7

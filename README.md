@@ -21,9 +21,9 @@ Built for **Zura Hack: Beta Edition — Track 01: AI and Agents**. `#zurahack` `
 **No signup required.**
 
 1. **Open the landing page** and click **"Try Live Demo (No Signup)"**. This creates an isolated demo workspace with 4 pre-loaded Nigerian invoices (Chinedu ₦45k, Sister Bola ₦60k, Tunde ₦120k, Ada ₦25k) and logs you in instantly.
-2. **Embedded phone flow (Flow A):** In the dashboard pairing card, toggle **"Embedded Phone"** ON. Tap **"Go online & enable ringtone"** in the phone panel. On the Ledger tab, click **"Call now"** on Chinedu. Speak or tap: *"Omo, money never complete o, I fit drop 25,000 today then balance on Friday."* Watch the agent accept and the invoice flip to **PROMISED** with a WhatsApp settlement card.
-3. **Flow B (lowball + dispute):** Switch to scenario B in the fail-safe (`Shift + D`) or type: *"I go only pay 10k total, or I no pay at all—delivery delayed."* Watch the agent **ESCALATE** instead of conceding.
-4. **Real two-device mode:** Copy the 6-char pair code from the dashboard, open `https://<your-domain>/call?code=XXXXXX` on a phone, enter the code, go online, and ring it from the dashboard. Use **Shift + D** on the dashboard as the fail-safe backup if the mic or internet misbehaves.
+2. **Test phone (Flow A):** In the dashboard open **Phone**, tap **Open test phone**, then **Go online** inside it. Open **Customers** and tap **Call** on Chinedu. Answer, then speak or type: *"Omo, money never complete o, I fit drop 25,000 today then balance on Friday."* The customer flips to **Promised** and the WhatsApp message is ready.
+3. **Flow B (lowball + dispute):** type *"I go only pay 10k total, or I no pay at all, delivery delayed."* The customer flips to **Needs you** instead of the agent conceding. **More options → Play a demo call** (or `Shift + D`) runs both without a microphone.
+4. **Real two-device mode:** Copy the 6-char pair code from the dashboard's **Phone** screen, open `https://<your-domain>/call?code=XXXXXX` on a phone, enter the code, go online, and ring it from the dashboard. Use **Shift + D** on the dashboard as the fail-safe backup if the mic or internet misbehaves.
 
 ---
 
@@ -52,17 +52,16 @@ KoloCall is built to kill Nigerian loan-app skepticism. Every protection is enfo
 | Zero hallucinated discounts | Every amount/date the LLM reports must literally appear in the customer's transcript (grounding check) |
 | Deposit floor + extension cap | Merchant-set minimums enforced in kobo-exact Python math |
 
-A compact **"Responsible Collections Promise"** card is visible on the Dashboard Overview and on the `/call` receiver screen.
+A short **polite-calls promise** card is shown under **Rules** and on the `/call` receiver screen.
 
 ---
 
 ## The 60-second judge flow
 
 1. Click **"Try Live Demo (No Signup)"** on the landing page
-2. Toggle **"Embedded Phone"** in the dashboard pairing card
-3. Tap **"Go online"** in the phone panel
-4. Click **"Call now"** on Chinedu (₦45,000)
-5. Speak or tap a Pidgin reply; watch the policy trace and settlement card appear live
+2. **Phone → Open test phone → Go online**
+3. **Customers → Call** on Chinedu (₦45,000), then **Accept**
+4. Speak or type a Pidgin reply and watch the conversation and payment message appear
 
 ---
 

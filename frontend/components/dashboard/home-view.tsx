@@ -1,0 +1,122 @@
+"use client";
+
+import { AlertCircle, ArrowRight, Check, Handshake, PhoneCall, Wallet } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { inr, type Invoice } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import type { View } from "./nav";
+
+interface HomeProps {
+  invoices: Invoice[];
+  busy: boolean;
+  phoneOn: boolean;
+  onCall: (id: string) => void;
+  onView: (v: View) => void;
+  onAdd: () => void;
+  onSamples: () => void;
+  onTestPhone: () => void;
+}
+
+function Stat({ label, value, hint, icon: Icon, onClick }: { label: string; value: string; hint: string; icon: typeof Wallet; onClick: () => void }) {
+  return (
+    <Card className="@container/card gap-3">
+      <CardHeader>
+        <CardDescription>{label}</CardDescription>
+        <CardTitle className="num text-2xl @[250px]/card:text-3xl">{value}</CardTitle>
+        <CardAction><Icon className="size-5 text-muted-foreground" aria-hidden /></CardAction>
+      </CardHeader>
+      <CardFooter>
+        <button type="button" onClick={onClick} className="flex min-h-8 items-center gap-1 rounded-md text-left text-sm text-muted-foreground hover:text-foreground">
+          {hint} <ArrowRight className="size-4 shrink-0" aria-hidden />
+        </button>
+      </CardFooter>
+    </Card>
+  );
+}
+
+export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSamples, onTestPhone }: HomeProps) {
+  const unpaid = invoices.filter((i) => i.status !== "PAID");
+  const owed = unpaid.reduce((t, i) => t + i.amount_ngn, 0);
+  const promised = invoices.filter((i) => i.status === "PROMISED" || i.status === "PAID").reduce((t, i) => t + (i.agreed_deposit_ngn ?? 0), 0);
+  const needsYou = invoices.filter((i) => i.status === "ESCALATED").length;
+  const billed = invoices.reduce((t, i) => t + i.amount_ngn, 0);
+  const pct = billed ? Math.min(100, Math.round((promised / billed) * 100)) : 0;
+  const queue = invoices.filter((i) => i.status === "OVERDUE");
+  const called = invoices.some((i) => i.status !== "OVERDUE");
+
+  const steps = [
+    { title: "Add someone who owes you", help: "Their name, phone number and amount.", done: invoices.length > 0, action: "Add customer", run: onAdd },
+    { title: "Switch on a phone", help: "Use the test phone here to practise.", done: phoneOn || called, action: "Open test phone", run: onTestPhone },
+    { title: "Make your first call", help: "Press “Call” and KoloCall does the talking.", done: called, action: "See customers", run: () => onView("customers") },
+  ];
+  const next = steps.findIndex((s) => !s.done);
+
+  return (
+    <div className="space-y-4 md:space-y-6">
+      {next !== -1 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-display text-lg">Get started in 3 steps</CardTitle>
+            <CardDescription>You only need to do this once.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ol className="grid gap-3 lg:grid-cols-3">
+              {steps.map((s, i) => (
+                <li key={s.title} className={cn("flex flex-col gap-3 rounded-xl border p-4", i === next && "border-ring bg-muted")}>
+                  <div className="flex items-start gap-3">
+                    <span className={cn("grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold", s.done ? "bg-primary" : "bg-secondary")}>
+                      {s.done ? <Check className="size-4" aria-label="Done" /> : i + 1}
+                    </span>
+                    <div><p className="font-medium">{s.title}</p><p className="text-sm text-muted-foreground">{s.help}</p></div>
+                  </div>
+                  {i === next && <Button className="mt-auto" onClick={s.run}>{s.action}</Button>}
+                  {i === 0 && !invoices.length && <Button variant="outline" onClick={onSamples}>Try with sample customers</Button>}
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat label="Money owed to you" value={inr(owed)} icon={Wallet} hint={`${unpaid.length} ${unpaid.length === 1 ? "customer" : "customers"} yet to pay`} onClick={() => onView("customers")} />
+        <Stat label="Promised to you" value={inr(promised)} icon={Handshake} hint="See who promised" onClick={() => onView("customers")} />
+        <Stat label="Waiting for you" value={String(needsYou)} icon={AlertCircle} hint={needsYou ? "Please follow up" : "Nothing to do"} onClick={() => onView("customers")} />
+      </div>
+
+      {billed > 0 && (
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-base">How much has been promised</CardTitle>
+            <CardDescription>{inr(promised)} out of {inr(billed)} ({pct}%)</CardDescription>
+          </CardHeader>
+          <CardContent><Progress value={pct} aria-label="Share of money promised" className="h-3 bg-secondary" /></CardContent>
+        </Card>
+      )}
+
+      {queue.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Who to call next</CardTitle>
+            <CardDescription>Customers who have not promised anything yet.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {queue.slice(0, 3).map((i) => (
+                <li key={i.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{i.customer_name}</p>
+                    <p className="num text-sm text-muted-foreground">{inr(i.amount_ngn)} · {i.days_overdue} days late</p>
+                  </div>
+                  <Button onClick={() => onCall(i.id)} disabled={busy}><PhoneCall /> Call</Button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

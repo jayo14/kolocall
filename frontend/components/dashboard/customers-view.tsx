@@ -41,9 +41,9 @@ function Actions({ inv, busy, onCall, onMessage, onPaid, onReset, onRemove }: Cu
   const inCall = inv.status === "RINGING" || inv.status === "NEGOTIATING";
   return (
     <div className="flex items-center justify-end gap-2">
-      {inv.status === "OVERDUE" && <Button className="max-md:flex-1" onClick={() => onCall(inv.id)} disabled={busy}><PhoneCall /> Call</Button>}
-      {inv.status === "PROMISED" && <Button className="max-md:flex-1" variant="secondary" onClick={() => onMessage(inv.id)}><MessageCircle /> Send message</Button>}
-      {inv.status === "ESCALATED" && <Button className="max-md:flex-1" variant="secondary" asChild><a href={`tel:${inv.customer_phone}`}><PhoneCall /> Call them yourself</a></Button>}
+      {inv.status === "OVERDUE" && <Button className="@max-3xl:flex-1" onClick={() => onCall(inv.id)} disabled={busy}><PhoneCall /> Call</Button>}
+      {inv.status === "PROMISED" && <Button className="@max-3xl:flex-1" variant="secondary" onClick={() => onMessage(inv.id)}><MessageCircle /> Send message</Button>}
+      {inv.status === "ESCALATED" && <Button className="@max-3xl:flex-1" variant="secondary" asChild><a href={`tel:${inv.customer_phone}`}><PhoneCall /> Call them yourself</a></Button>}
       {!inCall && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -86,7 +86,7 @@ export function CustomersView({ invoices, busy, flash, onAdd, onSamples, ...acti
   }
 
   return (
-    <div className="space-y-4">
+    <div className="@container space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -96,23 +96,22 @@ export function CustomersView({ invoices, busy, flash, onAdd, onSamples, ...acti
       </div>
 
       <Tabs value={filter} onValueChange={setFilter}>
-        <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <TabsList className="h-11! w-max">
+        {/* wraps rather than scrolls, so no filter is ever hidden off screen */}
+          <TabsList className="h-auto! w-full flex-wrap justify-start md:w-fit">
             {FILTERS.map((f) => (
-              <TabsTrigger key={f.id} value={f.id} className="px-3">
+              <TabsTrigger key={f.id} value={f.id} className="h-10 flex-none px-3 md:h-9">
                 {f.label} <span className="num text-xs text-muted-foreground">{invoices.filter((i) => !f.match || f.match.includes(i.status)).length}</span>
               </TabsTrigger>
             ))}
           </TabsList>
-        </div>
       </Tabs>
 
       {!rows.length && <p className="py-10 text-center text-sm text-muted-foreground">No customers match.</p>}
 
-      {/* phones: one card per customer */}
-      <ul className="space-y-3 md:hidden">
+      {/* narrow: one card per customer */}
+      <ul className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @3xl:hidden">
         {rows.map((i) => (
-          <li key={i.id}>
+          <li key={i.id} className="min-w-0">
             <Card className={cn("gap-3 py-4", flash === i.id && "row-flash")}>
               <CardContent className="space-y-3 px-4">
                 <div className="flex items-start justify-between gap-3">
@@ -134,9 +133,9 @@ export function CustomersView({ invoices, busy, flash, onAdd, onSamples, ...acti
         ))}
       </ul>
 
-      {/* tablet and up: table */}
+      {/* wide: table */}
       {rows.length > 0 && (
-        <Card className="hidden overflow-hidden py-0 md:block">
+        <Card className="hidden overflow-hidden py-0 @3xl:block">
           <Table>
             <TableHeader className="bg-muted">
               <TableRow>

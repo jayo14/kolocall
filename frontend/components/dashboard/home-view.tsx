@@ -21,7 +21,7 @@ interface HomeProps {
 
 function Stat({ label, value, hint, icon: Icon, onClick }: { label: string; value: string; hint: string; icon: typeof Wallet; onClick: () => void }) {
   return (
-    <Card className="@container/card gap-3">
+    <Card className="@container/card gap-2 py-4 md:py-6">
       <CardHeader>
         <CardDescription>{label}</CardDescription>
         <CardTitle className="num text-2xl @[250px]/card:text-3xl">{value}</CardTitle>
@@ -54,7 +54,7 @@ export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSam
   const next = steps.findIndex((s) => !s.done);
 
   return (
-    <div className="space-y-4 md:space-y-6">
+    <div className="@container space-y-4 md:space-y-6">
       {next !== -1 && (
         <Card>
           <CardHeader>
@@ -62,7 +62,7 @@ export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSam
             <CardDescription>You only need to do this once.</CardDescription>
           </CardHeader>
           <CardContent>
-            <ol className="grid gap-3 lg:grid-cols-3">
+            <ol className="grid gap-3 @3xl:grid-cols-3">
               {steps.map((s, i) => (
                 <li key={s.title} className={cn("flex flex-col gap-3 rounded-xl border p-4", i === next && "border-ring bg-muted")}>
                   <div className="flex items-start gap-3">
@@ -80,7 +80,7 @@ export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSam
         </Card>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 @2xl:grid-cols-3">
         <Stat label="Money owed to you" value={inr(owed)} icon={Wallet} hint={`${unpaid.length} ${unpaid.length === 1 ? "customer" : "customers"} yet to pay`} onClick={() => onView("customers")} />
         <Stat label="Promised to you" value={inr(promised)} icon={Handshake} hint="See who promised" onClick={() => onView("customers")} />
         <Stat label="Waiting for you" value={String(needsYou)} icon={AlertCircle} hint={needsYou ? "Please follow up" : "Nothing to do"} onClick={() => onView("customers")} />

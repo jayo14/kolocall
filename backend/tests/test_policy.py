@@ -249,4 +249,13 @@ def test_unclear_turn_reprompts_without_restarting_the_greeting():
     a = validate_proposal(turn_id="t1", transcript_customer="hmm", proposal=_proposal(),
                           invoice=_invoice(8000.0), policy=_policy())
     assert "this is KoloCall" not in a.agent_reply_text
-    assert "how much can you pay today" in a.agent_reply_text
+    assert "how much you fit pay today" in a.agent_reply_text
+
+
+def test_reply_follows_customer_register():
+    from app.models import LanguageRegister
+    kw = dict(turn_id="t1", transcript_customer="I can pay 4000", invoice=_invoice(8000.0), policy=_policy())
+    pidgin = _proposal(offered_amount_ngn=4000.0)
+    english = pidgin.model_copy(update={"language_register": LanguageRegister.NIGERIAN_ENGLISH})
+    assert "Which day you go" in validate_proposal(proposal=pidgin, **kw).agent_reply_text
+    assert "When exactly can you" in validate_proposal(proposal=english, **kw).agent_reply_text

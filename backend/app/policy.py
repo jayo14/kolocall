@@ -11,7 +11,7 @@ from typing import List
 
 from .demo_brain import extract_amounts
 from .disputes import find_dispute, find_opt_out
-from .models import Invoice, MerchantPolicy, NegotiationProposal, PolicyAudit
+from .models import Invoice, LanguageRegister, MerchantPolicy, NegotiationProposal, PolicyAudit
 
 _HONORIFICS = {"sister", "brother", "mr", "mrs", "aunty", "uncle"}
 
@@ -200,61 +200,71 @@ def remember_terms(prior: NegotiationProposal | None, audit: PolicyAudit) -> Neg
 
 def _build_reply(*, verdict, proposal, invoice, policy, offered, balance, is_commitment,
                  paying_in_full, over_ext, carried_offer=None) -> str:
+    """Fixed, audited wording only, in the register the customer is using."""
     name = _address(invoice)
     biz = policy.business_name
+    pidgin = proposal.language_register == LanguageRegister.PIDGIN_EN_MIX
+    say = lambda pcm, en: pcm if pidgin else en  # noqa: E731
 
     if verdict == "ESCALATED":
-        return (
+        return say(
+            f"I hear you, {name}, sorry for the wahala. I no fit change anything for this call, "
+            f"so I go pass am give {biz} make dem check am and reach you. Thank you.",
             f"I hear you, {name}, and I'm sorry for the stress. I can't change anything on this call, "
             f"so I'll pass this straight to {biz} to review personally, and they'll reach out to you. "
-            f"Thank you for your time."
+            f"Thank you for your time.",
         )
 
     if verdict == "BLOCKED":
         floor = min_deposit_floor(invoice.amount_ngn, policy.min_deposit_pct)
         if over_ext and (offered is None or offered >= floor):
-            return (
-                f"No wahala, {name}, I understand. But the balance must come within "
-                f"{policy.max_extension_days} days. Can you do that, or should I flag it for {biz}?"
+            return say(
+                f"No wahala, {name}, I understand. But the balance must enter within "
+                f"{policy.max_extension_days} days. You fit do am, or make I tell {biz}?",
+                f"I understand, {name}. But the balance must come within "
+                f"{policy.max_extension_days} days. Can you do that, or should I flag it for {biz}?",
             )
-        if offered is not None:
-            return (
-                f"I understand, {name}, but I can't accept ₦{offered:,.0f} as the deposit. "
-                f"The minimum is ₦{floor:,.0f}, that's {policy.min_deposit_pct:g}% of the "
-                f"₦{invoice.amount_ngn:,.0f}. Abeg, can you do that today?"
-            )
-        return (
-            f"I understand, {name}, but I can't accept that amount as the deposit. "
-            f"The minimum is ₦{floor:,.0f}, that's {policy.min_deposit_pct:g}% of the "
-            f"₦{invoice.amount_ngn:,.0f}. Abeg, can you do that today?"
+        what = f"₦{offered:,.0f}" if offered is not None else "that amount"
+        return say(
+            f"I understand, {name}, but I no fit accept {what} as deposit. The minimum na "
+            f"₦{floor:,.0f}, that's {policy.min_deposit_pct:g}% of the ₦{invoice.amount_ngn:,.0f}. "
+            f"Abeg, you fit do am today?",
+            f"I understand, {name}, but I can't accept {what} as the deposit. The minimum is "
+            f"₦{floor:,.0f}, that's {policy.min_deposit_pct:g}% of the ₦{invoice.amount_ngn:,.0f}. "
+            f"Can you do that today?",
         )
 
     if is_commitment:
+        link = say("I dey send your payment link go WhatsApp now now.",
+                   "I'm sending your payment link to WhatsApp right now.")
         if paying_in_full:
-            return (
-                f"That's great, {name}. ₦{offered:,.0f} in full clears everything. "
-                f"I'm sending your payment link to WhatsApp right now."
-            )
+            return say(f"Correct, {name}. ₦{offered:,.0f} complete clear everything. {link}",
+                       f"That's great, {name}. ₦{offered:,.0f} in full clears everything. {link}")
         when = f" on {proposal.promised_date}" if proposal.promised_date else ""
-        return (
-            f"No wahala at all, {name}. ₦{offered:,.0f} today works, with the "
-            f"₦{balance:,.0f} balance{when}. I'm sending your payment link to WhatsApp right now."
+        return say(
+            f"No wahala at all, {name}. ₦{offered:,.0f} today dey okay, then ₦{balance:,.0f} balance{when}. {link}",
+            f"Thank you, {name}. ₦{offered:,.0f} today works, with the ₦{balance:,.0f} balance{when}. {link}",
         )
 
     if offered is not None:  # deposit is fine but no balance date yet
-        return (
+        return say(
+            f"₦{offered:,.0f} today dey okay, {name}. Which day you go clear the ₦{balance:,.0f} "
+            f"balance? E must be within {policy.max_extension_days} days.",
             f"₦{offered:,.0f} today is fine, {name}. When exactly can you clear the "
-            f"₦{balance:,.0f} balance? It has to be within {policy.max_extension_days} days."
+            f"₦{balance:,.0f} balance? It has to be within {policy.max_extension_days} days.",
         )
 
     # No money on the table. The model's free text is never spoken: a fixed, audited prompt only.
     # The greeting already introduced the call, so never restart it mid-conversation.
     if carried_offer is not None:
-        return (
+        rest = invoice.amount_ngn - carried_offer
+        return say(
+            f"Sorry {name}, I no catch that. I get ₦{carried_offer:,.0f} for today. "
+            f"Which day you go clear the ₦{rest:,.0f} balance?",
             f"Sorry {name}, I didn't get that. I have ₦{carried_offer:,.0f} today. "
-            f"Which day can you clear the ₦{invoice.amount_ngn - carried_offer:,.0f} balance?"
+            f"Which day can you clear the ₦{rest:,.0f} balance?",
         )
-    return (
-        f"Sorry {name}, I didn't get that. Out of the ₦{invoice.amount_ngn:,.0f}, "
-        f"how much can you pay today?"
+    return say(
+        f"Sorry {name}, I no catch that. Out of the ₦{invoice.amount_ngn:,.0f}, how much you fit pay today?",
+        f"Sorry {name}, I didn't get that. Out of the ₦{invoice.amount_ngn:,.0f}, how much can you pay today?",
     )

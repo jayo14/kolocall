@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Loader2, Mic, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -76,9 +77,9 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     <div className="min-h-dvh bg-background">
       <div className="mx-auto grid min-h-dvh w-full max-w-6xl items-center gap-10 px-5 py-10 sm:px-8 lg:grid-cols-12">
         <div className="lg:col-span-5 hidden lg:block">
-          <a href="/" className="inline-flex rounded-lg">
+          <Link href="/" className="inline-flex rounded-lg">
             <Logo />
-          </a>
+          </Link>
           <h1 className="font-display mt-8 text-3xl font-semibold leading-tight text-ink sm:text-4xl">
             {signup ? "Create your merchant workspace" : "Log in to your ledger"}
           </h1>

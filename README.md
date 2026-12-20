@@ -50,17 +50,6 @@ Small vendors, freelancers and campus businesses in Nigeria lose money to *"I go
 
 ---
 
-## Accounts and data
-
-Merchants sign up at `/signup` (business name, email, password, collection rules) and log in at `/login`. Each account has its own workspace: its own invoices, guardrails, calls and realtime events, and nobody can read another merchant's data. New accounts start empty; add invoices by hand or load four sample ones.
-
-- **Storage:** accounts and invoices live in Supabase Postgres. Run `supabase/accounts.sql` once in the Supabase SQL editor, then grant table access to `service_role` (`supabase/grant_service_role.sql`). If Supabase is not configured, the backend falls back to in-memory storage (data is lost on restart); `GET /health` shows which one is active under `storage`.
-- **Sessions:** the backend issues a signed 14-day token on signup/login (passwords are scrypt-hashed). Set `SESSION_SECRET` in `backend/.env` to control the signing key.
-- **Customer phone:** open `/call?code=XXXXXX` (the dashboard shows the code and a copy-link button) or type the code on `/call`. A phone only hears calls from the account it is paired with. The server never stores calls, transcripts or audio; the dashboard keeps the last 30 calls in the merchant's own browser.
-- **Demo sandbox:** `POST /auth/demo` creates an isolated demo merchant with 4 seeded invoices — no signup needed. Rate-limited to 12 creations per IP per 10 minutes.
-
----
-
 ## How it works
 
 ```
@@ -134,16 +123,6 @@ Everything is optional: without keys the backend falls back to its heuristic bra
 
 **Production:** `backend/Dockerfile` and `render.yaml` for the backend, `frontend/vercel.json` for the frontend. Set `NEXT_PUBLIC_BACKEND_URL` so WebSockets connect directly over `wss://`.
 
-## Security Notes
-
-- Per-merchant HMAC bearer tokens (14-day TTL) gate all REST routes.
-- Pair codes gate `/ws/events` for the customer phone.
-- Single-use HMAC `join_token` gates `/ws/call/{call_id}` — exactly one socket per call.
-- **No global `API_TOKEN`**: auth is enforced via per-merchant session tokens, pair codes, and join tokens. A static global token would break the public judge demo. Do not add one.
-- `.env` is git-ignored; never commit it.
-
----
-
 ## Tests
 
 ```bash
@@ -153,9 +132,22 @@ cd frontend && pnpm build       # type-check and production build
 
 ---
 
-## Scope notes (honest MVP boundary)
+## Honest scope
 
-No live PSTN (the `/call` page *is* the `CallTransport` — no Twilio/Vapi carrier trunking). No KYC. No real Paystack: the payment link opens `/pay/{id}` on the website (set `FRONTEND_URL`), which shows the agreed amounts but takes no money and **Mark paid** simulates the webhook.
+- **No real phone network (PSTN).** The `/call` page is the customer's phone, so there is no Twilio or carrier trunking.
+- **No real payments.** The payment link opens a real agreement page on the site (`/pay/{id}`) that shows the agreed amounts but takes no money. **Mark paid** simulates the payment webhook.
+- **Messages are sent by the merchant.** KoloCall prepares the WhatsApp message and reminder; the merchant taps send.
+- **Speech-to-text can mishear Pidgin.** When it does, the agent asks again instead of guessing, and the transcript shows exactly what it heard.
+- **Yoruba, Hausa and Igbo replies** are unreviewed by native speakers.
+- **Next steps:** real payment links (Paystack), a carrier integration, native-speaker review, and Supabase Realtime RLS.
+
+## Security notes
+
+- Per-merchant signed bearer tokens (14-day TTL; passwords are scrypt-hashed) protect all REST routes.
+- Pair codes gate the customer phone, and a single-use signed `join_token` gates each call socket, with exactly one socket per call.
+- The demo workspace is isolated and rate-limited (12 creations per IP per 10 minutes). The server never stores calls, transcripts or audio.
+- There is deliberately no global static API token, because it would break the public judge demo. `.env` is git-ignored.
+- `AUDIT.md` records the security and reliability review and what was fixed.
 
 ---
 

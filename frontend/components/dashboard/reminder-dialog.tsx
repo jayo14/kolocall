@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MessageBubble, openWhatsApp } from "@/components/whatsapp-message";
+import { MessageBubble, openSms, openWhatsApp } from "@/components/whatsapp-message";
 import { api } from "@/lib/api";
 
-interface Reminder { customer_name: string; customer_phone: string; message: string }
+interface Reminder { customer_name: string; customer_phone: string; message: string; sms: string }
 
 export function ReminderDialog({ invoiceId, onClose }: { invoiceId: string | null; onClose: () => void }) {
   const [data, setData] = useState<(Reminder & { id: string }) | null>(null);
@@ -45,6 +45,14 @@ export function ReminderDialog({ invoiceId, onClose }: { invoiceId: string | nul
           <>
             <MessageBubble text={data.message} />
             <Button onClick={() => openWhatsApp(data.customer_phone, data.message)}><MessageCircle /> Send on WhatsApp</Button>
+            <div className="space-y-2 rounded-xl border p-3">
+              <p className="text-sm font-medium">No smartphone? Send as SMS</p>
+              <p className="rounded-lg bg-muted p-2 text-sm break-words" data-testid="sms-preview">{data.sms}</p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="num text-xs text-muted-foreground">{data.sms.length}/160 characters · plain text</span>
+                <Button variant="outline" onClick={() => openSms(data.customer_phone, data.sms)}><MessageSquareText /> Send as SMS</Button>
+              </div>
+            </div>
             <form onSubmit={save} className="space-y-2 border-t pt-4">
               <Label htmlFor="new-date">Did they give you a new date?</Label>
               <div className="flex gap-2">

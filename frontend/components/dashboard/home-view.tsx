@@ -1,5 +1,6 @@
 "use client";
 
+import { ResponsibleAIBanner } from "./responsible-ai-banner";
 import { AlertCircle, ArrowRight, BellRing, Check, Handshake, PhoneCall, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -142,6 +143,7 @@ export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSam
           </CardContent>
         </Card>
       )}
+      <ResponsibleAIBanner />
     </div>
   );
 }

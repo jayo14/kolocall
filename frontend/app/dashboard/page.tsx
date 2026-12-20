@@ -12,6 +12,7 @@ import { AddCustomerDialog } from "@/components/dashboard/add-customer-dialog";
 import { CallView, type CallInfo, type FeedItem, type PastCall } from "@/components/dashboard/call-view";
 import { CustomersView } from "@/components/dashboard/customers-view";
 import { HomeView } from "@/components/dashboard/home-view";
+import { JudgeGuideBar } from "@/components/dashboard/judge-guide-bar";
 import { AccountMenu, AppSidebar, BottomNav, VIEWS, type View } from "@/components/dashboard/nav";
 import { PhoneView } from "@/components/dashboard/phone-view";
 import { RulesView } from "@/components/dashboard/rules-view";
@@ -63,6 +64,7 @@ export default function Dashboard() {
   const [view, setView] = useState<View>("home");
   const [phoneOn, setPhoneOn] = useState(false);
   const [phoneHidden, setPhoneHidden] = useState(false);
+  const [judgeGuide, setJudgeGuide] = useState(false);
 
   // the section lives in the URL, so the phone's Back button works
   const go = useCallback((v: View) => { window.location.hash = v; window.scrollTo(0, 0); }, []);
@@ -115,6 +117,7 @@ export default function Dashboard() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setPhoneOn(params.get("demo") === "1"); // judges start with the test phone ready
+    setJudgeGuide(params.get("demo") === "1");
     setPhoneHidden(window.innerWidth < 768); // on small screens it would cover the whole dashboard
     const fromHash = () => setView(VIEWS.find((v) => `#${v.id}` === window.location.hash)?.id ?? "home");
     fromHash();
@@ -229,6 +232,7 @@ export default function Dashboard() {
         </header>
 
         <div className={cn("flex-1 space-y-4 p-4 pb-40 md:p-6 md:pb-6", phoneOn && !phoneHidden && "lg:pr-100")}>
+          {judgeGuide && <JudgeGuideBar onDismiss={() => setJudgeGuide(false)} />}
           {failSafe && (
             <div role="status" className="flex flex-wrap items-center gap-2 rounded-2xl border bg-success p-3 text-sm text-success-foreground">
               <p className="min-w-0 flex-1 basis-48"><strong>Demo call:</strong> {scripts()[script].label}, line {Math.min(step, lines.length)} of {lines.length}</p>

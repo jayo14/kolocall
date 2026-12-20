@@ -33,26 +33,20 @@ Small vendors, freelancers and campus businesses in Nigeria lose money to *"I go
 
 ---
 
-## Try It in 60 Seconds (For Judges)
+## Try it in 60 seconds (no signup)
 
-**No signup required.**
+1. Open [kolocall.vercel.app](https://kolocall.vercel.app) and click **Try live demo**. This creates an isolated practice workspace with 4 sample customers (Chinedu ₦45k, Sister Bola ₦60k, Tunde ₦120k, Ada ₦25k).
+2. In the dashboard open **Phone** and switch on the **test phone** (or scan the QR code with a real phone to use two devices).
+3. Open **Customers** and press **Call** on Chinedu. Accept on the phone, then speak or type, for example:
+   - *"Omo, money never complete o, I fit drop 25,000 today then balance on Friday."* → the customer becomes **Promised** and the WhatsApp message is ready.
+   - *"I go only pay 10k total, or I no pay at all, delivery delayed."* → the customer becomes **Needs you** and the agent does not concede.
+4. **Fail-safe:** press `Shift + D` on the dashboard (or **More options → Play a demo call**) to run both scenarios without a microphone.
 
-1. **Open the landing page** and click **"Try Live Demo (No Signup)"**. This creates an isolated demo workspace with 4 pre-loaded Nigerian invoices (Chinedu ₦45k, Sister Bola ₦60k, Tunde ₦120k, Ada ₦25k) and logs you in instantly.
-2. **Test phone (Flow A):** In the dashboard open **Phone**, tap **Open test phone**, then **Go online** inside it. Open **Customers** and tap **Call** on Chinedu. Answer, then speak or type: *"Omo, money never complete o, I fit drop 25,000 today then balance on Friday."* The customer flips to **Promised** and the WhatsApp message is ready.
-3. **Flow B (lowball + dispute):** type *"I go only pay 10k total, or I no pay at all, delivery delayed."* The customer flips to **Needs you** instead of the agent conceding. **More options → Play a demo call** (or `Shift + D`) runs both without a microphone.
-4. **Real two-device mode:** Copy the 6-char pair code from the dashboard's **Phone** screen, open `https://<your-domain>/call?code=XXXXXX` on a phone, enter the code, go online, and ring it from the dashboard. Use **Shift + D** on the dashboard as the fail-safe backup if the mic or internet misbehaves.
-
----
-
-## The 30-second pitch
-
-Freelancers and campus vendors lose cash to *"I go send am tomorrow"*. Chasing on WhatsApp is awkward and gets ignored. KoloCall makes the call for you, and it can't be talked into a bad deal:
-
-| Customer says | Guardrail verdict | Result |
+| Customer says (₦45k invoice) | Guardrail verdict | Result |
 |---|---|---|
-| *"I fit drop 25,000 today, balance on Friday"* (₦45k invoice) | `POLICY PASS (55.6%)` | `PROMISED` + WhatsApp payment card |
+| *"I fit drop 25,000 today, balance on Friday"* | `POLICY PASS (55.6%)` | `PROMISED` + WhatsApp payment message |
 | *"I go only pay 10k, delivery delayed"* | `ESCALATED (22.2%)` | Agent declines politely, flags you |
-| *"10k abeg"* ×3 | `BLOCKED` ×3, then auto-escalate | Never concedes the floor |
+| *"10k abeg"* three times | `BLOCKED` ×3, then auto-escalate | Never concedes the floor |
 
 ---
 
@@ -70,15 +64,6 @@ KoloCall is built to kill Nigerian loan-app skepticism. Every protection is enfo
 | Deposit floor + extension cap | Merchant-set minimums enforced in kobo-exact Python math |
 
 A short **polite-calls promise** card is shown under **Rules** and on the `/call` receiver screen.
-
----
-
-## The 60-second judge flow
-
-1. Click **"Try Live Demo (No Signup)"** on the landing page
-2. **Phone → Open test phone → Go online**
-3. **Customers → Call** on Chinedu (₦45,000), then **Accept**
-4. Speak or type a Pidgin reply and watch the conversation and payment message appear
 
 ---
 

@@ -12,7 +12,7 @@ import { api } from "@/lib/api";
 
 interface Reminder { customer_name: string; customer_phone: string; message: string; sms: string }
 
-export function ReminderDialog({ invoiceId, onClose }: { invoiceId: string | null; onClose: () => void }) {
+export function ReminderDialog({ invoiceId, onClose, onSent }: { invoiceId: string | null; onClose: () => void; onSent?: (channel: "whatsapp" | "sms") => void }) {
   const [data, setData] = useState<(Reminder & { id: string }) | null>(null);
   const [day, setDay] = useState("");
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
@@ -44,13 +44,13 @@ export function ReminderDialog({ invoiceId, onClose }: { invoiceId: string | nul
         {!ready ? <p role="status">Writing the message…</p> : (
           <>
             <MessageBubble text={data.message} />
-            <Button onClick={() => openWhatsApp(data.customer_phone, data.message)}><MessageCircle /> Send on WhatsApp</Button>
+            <Button onClick={() => { openWhatsApp(data.customer_phone, data.message); onSent?.("whatsapp"); }}><MessageCircle /> Send on WhatsApp</Button>
             <div className="space-y-2 rounded-xl border p-3">
               <p className="text-sm font-medium">No smartphone? Send as SMS</p>
               <p className="rounded-lg bg-muted p-2 text-sm break-words" data-testid="sms-preview">{data.sms}</p>
               <div className="flex items-center justify-between gap-2">
                 <span className="num text-xs text-muted-foreground">{data.sms.length}/160 characters · plain text</span>
-                <Button variant="outline" onClick={() => openSms(data.customer_phone, data.sms)}><MessageSquareText /> Send as SMS</Button>
+                <Button variant="outline" onClick={() => { openSms(data.customer_phone, data.sms); onSent?.("sms"); }}><MessageSquareText /> Send as SMS</Button>
               </div>
             </div>
             <form onSubmit={save} className="space-y-2 border-t pt-4">

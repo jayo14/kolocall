@@ -222,7 +222,16 @@ export default function CallPage() {
 
     const ws = new WebSocket(wsUrl(`/ws/call/${r.call_id}`, { jt: r.join_token }));
     wsRef.current = ws;
-    ws.onclose = () => { if (wsRef.current === ws && stageRef.current === "ACTIVE") finish(null); };
+    ws.onclose = (ev) => {
+      if (wsRef.current !== ws) return;
+      if (ev.code === 4009) {
+        // Another receiver already holds this call's single socket (e.g. the embedded test phone).
+        teardown(); setStage("IDLE");
+        setNotice("Another receiver is already listening on this call. Close the embedded test phone (or other tab) and try again.");
+        return;
+      }
+      if (stageRef.current === "ACTIVE") finish(null);
+    };
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") { if (waitingAudioFor.current) { void playAudio(ev.data as Blob, waitingAudioFor.current); waitingAudioFor.current = null; } return; }
       const m = JSON.parse(ev.data);

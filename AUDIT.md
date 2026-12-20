@@ -1,7 +1,7 @@
 # KoloCall: Codebase Audit & Remediation Strategy
 
 **Scope:** `backend/` (FastAPI), `frontend/` (Next.js), `supabase/`, config and tooling. About 2,100 lines of application code.
-**Method:** full manual read of every source file, plus the tests, lint, type-check and build, plus the browser end-to-end runs from the build session. Nothing in this audit has been fixed yet. This is a read-only review.
+**Method:** full manual read of every source file, plus the tests, lint, type-check and build, plus the browser end-to-end runs from the build session. The findings in sections 0 onward are the original read-only review; see **Remediation status** below for what has since been fixed.
 **Severity:** 🔴 Critical (fix before any public or shared use) · 🟠 High · 🟡 Medium · 🔵 Low / hygiene.
 
 ## Remediation status
@@ -14,7 +14,7 @@
 
 **Fix #3 (deployment):** `backend/Dockerfile`, `render.yaml`, `frontend/vercel.json`. `X-Frame-Options: SAMEORIGIN` for embedded phone iframe. `wsUrl()` targets `NEXT_PUBLIC_BACKEND_URL` directly (`wss://` in production). `CORS_ORIGINS` strips whitespace/trailing slashes. Startup logs warnings if secrets missing or storage falls back to memory. `supabase_broadcast` logs failures.
 
-**Fix #4 (README + tests):** README rewritten with 60-second judge guide, responsible collections guardrails table, live links placeholders, full credits. 112 backend tests pass (including demo endpoint, safety filter, opt-out, extract_amounts, ground_offer). Frontend `tsc --noEmit` and `eslint` clean; `pnpm build` succeeds.
+**Fix #4 (README + tests):** README rewritten with 60-second judge guide, responsible collections guardrails table, live links placeholders, full credits. 145 backend tests pass (including demo endpoint, safety filter, opt-out, extract_amounts, ground_offer). Frontend `tsc --noEmit` and `eslint` clean; `pnpm build` succeeds.
 
 **Still open:** Supabase channel `private: true` with RLS on `realtime.messages`; CI; committed e2e; generated types; retention/consent policy; real payment links.
 

@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { MessageBubble, openSms, openWhatsApp } from "@/components/whatsapp-message";
 import { api } from "@/lib/api";
 
-interface Reminder { customer_name: string; customer_phone: string; message: string; sms: string }
+interface Reminder { customer_name: string; customer_phone: string; message: string; sms?: string }
 
 export function ReminderDialog({ invoiceId, onClose, onSent }: { invoiceId: string | null; onClose: () => void; onSent?: (channel: "whatsapp" | "sms") => void }) {
   const [data, setData] = useState<(Reminder & { id: string }) | null>(null);
@@ -33,6 +33,7 @@ export function ReminderDialog({ invoiceId, onClose, onSent }: { invoiceId: stri
     } catch (err) { toast.error((err as Error).message); }
   };
   const ready = data && data.id === invoiceId;
+  const sms = data?.sms ?? "";
 
   return (
     <Dialog open={!!invoiceId} onOpenChange={(o) => !o && onClose()}>
@@ -45,14 +46,16 @@ export function ReminderDialog({ invoiceId, onClose, onSent }: { invoiceId: stri
           <>
             <MessageBubble text={data.message} />
             <Button onClick={() => { openWhatsApp(data.customer_phone, data.message); onSent?.("whatsapp"); }}><MessageCircle /> Send on WhatsApp</Button>
+            {data.sms && (
             <div className="space-y-2 rounded-xl border p-3">
               <p className="text-sm font-medium">No smartphone? Send as SMS</p>
-              <p className="rounded-lg bg-muted p-2 text-sm break-words" data-testid="sms-preview">{data.sms}</p>
+              <p className="rounded-lg bg-muted p-2 text-sm break-words" data-testid="sms-preview">{sms}</p>
               <div className="flex items-center justify-between gap-2">
-                <span className="num text-xs text-muted-foreground">{data.sms.length}/160 characters · plain text</span>
-                <Button variant="outline" onClick={() => { openSms(data.customer_phone, data.sms); onSent?.("sms"); }}><MessageSquareText /> Send as SMS</Button>
+                <span className="num text-xs text-muted-foreground">{sms.length}/160 characters · plain text</span>
+                <Button variant="outline" onClick={() => { openSms(data.customer_phone, sms); onSent?.("sms"); }}><MessageSquareText /> Send as SMS</Button>
               </div>
             </div>
+            )}
             <form onSubmit={save} className="space-y-2 border-t pt-4">
               <Label htmlFor="new-date">Did they give you a new date?</Label>
               <div className="flex gap-2">

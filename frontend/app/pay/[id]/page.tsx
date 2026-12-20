@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { DemoStubBadge } from "@/components/demo-stub-badge";
 import { Logo } from "@/components/logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, inr } from "@/lib/api";
@@ -50,6 +51,9 @@ export default function PayPage() {
             <p className="text-sm text-muted-foreground">{data.item_description}</p>
           </CardHeader>
           <CardContent className="space-y-5">
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+              <DemoStubBadge /> Demo payment link (simulated — no real charge)
+            </p>
             <dl className="divide-y divide-line">
               {rows.map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4 py-3">

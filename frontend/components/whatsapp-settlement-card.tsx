@@ -5,6 +5,7 @@ import { BellRing, CheckCircle2, Copy, MessageCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MessageBubble, openWhatsApp, reminderDay } from "@/components/whatsapp-message";
+import { DemoStubBadge } from "@/components/demo-stub-badge";
 import { inr, type Settlement } from "@/lib/api";
 
 /** FR-5: auto-generated WhatsApp follow-up with Copy / Open WhatsApp. */
@@ -42,6 +43,9 @@ export function WhatsAppSettlementCard({ s, onClose }: { s: Settlement; onClose?
           </div>
         </dl>
         <MessageBubble text={s.message} />
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <DemoStubBadge /> Demo payment link (simulated — no real charge)
+        </p>
         {s.due_iso && s.status === "PROMISED" && (
           <p className="flex items-start gap-2 text-sm text-muted-foreground">
             <BellRing className="mt-0.5 size-4 shrink-0" aria-hidden />

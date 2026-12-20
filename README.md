@@ -13,6 +13,17 @@ Built for **Zura Hack: Beta Edition, Track 01: AI and Agents** · `#zurahack` `@
 | ⚙️ **Backend health** | [kolocall-api.onrender.com/health](https://kolocall-api.onrender.com/health) (free tier: the first request can take about a minute to wake) |
 | 💻 **Code** | [github.com/jayo14/kolocall](https://github.com/jayo14/kolocall) |
 
+
+> ### 🔑 Judge login (ready to use)
+>
+> | | |
+> |---|---|
+> | **Email** | `folake@mail.com` |
+> | **Password** | `Frill@00` |
+> | **Where** | [kolocall.vercel.app/login](https://kolocall.vercel.app/login) |
+>
+> This is a shared test account, so other judges may be in it at the same time. If you want a private workspace, click **Try live demo** instead (no signup, nothing to type).
+
 ---
 
 ## The problem

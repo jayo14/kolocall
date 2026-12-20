@@ -20,7 +20,8 @@ import { LogoMark } from "@/components/logo";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { api, inr, session, wsUrl, type Invoice, type Policy, type Settlement } from "@/lib/api";
+import { api, inr, session, wsUrl, type Invoice, type Policy, type PolicyTrace, type Settlement } from "@/lib/api";
+import { safetyFrom } from "@/lib/recovery";
 import { useRealtime } from "@/lib/realtime";
 import { speakWithBrowser } from "@/lib/voice";
 import { cn } from "@/lib/utils";
@@ -56,6 +57,9 @@ export default function Dashboard() {
   const historyKey = useRef("");
   const [remindId, setRemindId] = useState<string | null>(null);
   const closeReminder = useCallback(() => setRemindId(null), []);
+  // reminders the merchant opened in WhatsApp or SMS from this browser (counted, never invented)
+  const [reminders, setReminders] = useState(0);
+  const remindersKey = useRef("");
   const [settlement, setSettlement] = useState<Settlement | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [failSafe, setFailSafe] = useState(false);
@@ -134,6 +138,8 @@ export default function Dashboard() {
   useEffect(() => {
     if (!pairCode) return;
     historyKey.current = `kolocall.calls.${pairCode}`;
+    remindersKey.current = `kolocall.reminders.${pairCode}`;
+    setReminders(Number(localStorage.getItem(remindersKey.current)) || 0);
     try {
       const saved = JSON.parse(localStorage.getItem(historyKey.current) || "[]") as PastCall[];
       setHistory((h) => [...h, ...saved.filter((s) => !h.some((x) => x.call.call_id === s.call.call_id))]);
@@ -148,6 +154,12 @@ export default function Dashboard() {
   }, [call, feed]);
   useEffect(() => { if (historyKey.current) localStorage.setItem(historyKey.current, JSON.stringify(history)); }, [history]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  const countReminder = useCallback(() => setReminders((n) => {
+    if (remindersKey.current) localStorage.setItem(remindersKey.current, String(n + 1));
+    return n + 1;
+  }), []);
+  const safety = safetyFrom(history.flatMap((h) => h.feed.flatMap((f) => (f.kind === "trace" ? [f.trace as PolicyTrace] : []))));
 
   // ------------------------------------------------------------ actions
   const startCall = (id: string) => api("/calls/start", { method: "POST", body: JSON.stringify({ invoice_id: id }) }).catch((e) => toast.error(e.message));
@@ -222,7 +234,7 @@ export default function Dashboard() {
           <h1 className="font-display min-w-0 flex-1 truncate text-lg font-semibold md:text-xl">{VIEWS.find((v) => v.id === view)?.title}</h1>
           {link !== "live" && <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground"><WifiOff className="size-4" aria-hidden /> Reconnecting…</span>}
           <PaymentDialog invoice={invoices.find((i) => i.id === payingId) ?? null} onClose={closePayment} />
-          <ReminderDialog invoiceId={remindId} onClose={closeReminder} />
+          <ReminderDialog invoiceId={remindId} onClose={closeReminder} onSent={countReminder} />
           {view === "home" && <Button onClick={() => setAdding(true)} className="max-sm:hidden"><Plus /> Add customer</Button>}
           <AccountMenu
             onDemo={() => { setFailSafe(true); go("calls"); }}
@@ -242,7 +254,7 @@ export default function Dashboard() {
             </div>
           )}
 
-          {view === "home" && <HomeView invoices={invoices} busy={busy} phoneOn={phoneOn} onCall={callCustomer} onView={go} onAdd={() => setAdding(true)} onSamples={loadSamples} onTestPhone={openPhone} onRemind={setRemindId} />}
+          {view === "home" && <HomeView invoices={invoices} reminders={reminders} safety={safety} busy={busy} phoneOn={phoneOn} onCall={callCustomer} onView={go} onAdd={() => setAdding(true)} onSamples={loadSamples} onTestPhone={openPhone} onRemind={setRemindId} />}
           {view === "customers" && (
             <CustomersView
               invoices={invoices} busy={busy} flash={flash} onAdd={() => setAdding(true)} onSamples={loadSamples}

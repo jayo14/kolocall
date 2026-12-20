@@ -1,16 +1,19 @@
 "use client";
 
 import { ResponsibleAIBanner } from "./responsible-ai-banner";
-import { AlertCircle, ArrowRight, BellRing, Check, Handshake, PhoneCall, Wallet } from "lucide-react";
+import { AlertCircle, ArrowRight, BellRing, Check, Handshake, PhoneCall, ShieldCheck, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { inr, received, type Invoice } from "@/lib/api";
+import { recoveryFrom, type SafetyCounts } from "@/lib/recovery";
 import { cn } from "@/lib/utils";
 import type { View } from "./nav";
 
 interface HomeProps {
   invoices: Invoice[];
+  reminders: number;
+  safety: SafetyCounts;
   busy: boolean;
   phoneOn: boolean;
   onCall: (id: string) => void;
@@ -38,7 +41,7 @@ function Stat({ label, value, hint, icon: Icon, onClick }: { label: string; valu
   );
 }
 
-export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSamples, onTestPhone, onRemind }: HomeProps) {
+export function HomeView({ invoices, reminders, safety, busy, phoneOn, onCall, onView, onAdd, onSamples, onTestPhone, onRemind }: HomeProps) {
   const unpaid = invoices.filter((i) => i.status !== "PAID");
   const owed = unpaid.reduce((t, i) => t + i.amount_ngn - received(i), 0);
   const paid = invoices.reduce((t, i) => t + received(i), 0);
@@ -49,6 +52,8 @@ export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSam
   const queue = invoices.filter((i) => i.status === "OVERDUE");
   const late = invoices.filter((i) => i.follow_up_due);
   const called = invoices.some((i) => i.status !== "OVERDUE");
+
+  const rec = recoveryFrom(invoices);
 
   const steps = [
     { title: "Add someone who owes you", help: "Their name, phone number and amount.", done: invoices.length > 0, action: "Add customer", run: onAdd },
@@ -111,6 +116,27 @@ export function HomeView({ invoices, busy, phoneOn, onCall, onView, onAdd, onSam
         <Stat label="Money received" value={inr(paid)} icon={Handshake} hint={promises ? `${promises} ${promises === 1 ? "promise" : "promises"} still open` : "See customers"} onClick={() => onView("customers")} />
         <Stat label="Waiting for you" value={String(needsYou)} icon={AlertCircle} hint={needsYou ? "Please follow up" : "Nothing to do"} onClick={() => onView("customers")} />
       </div>
+
+      {invoices.length > 0 && (
+        <Card aria-labelledby="recovery-title">
+          <CardHeader>
+            <CardTitle id="recovery-title" className="text-base">Recovery so far</CardTitle>
+            <CardDescription>Worked out from the customers in this workspace right now.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-2 gap-4 @2xl:grid-cols-4">
+              <div><dt className="text-sm text-muted-foreground">Total overdue</dt><dd className="num text-xl font-semibold">{inr(rec.overdue)}</dd></div>
+              <div><dt className="text-sm text-muted-foreground">Reminders sent</dt><dd className="num text-xl font-semibold">{reminders}</dd></div>
+              <div><dt className="text-sm text-muted-foreground">Recovered</dt><dd className="num text-xl font-semibold">{inr(rec.recovered)}</dd></div>
+              <div><dt className="text-sm text-muted-foreground">Promised</dt><dd className="num text-xl font-semibold">{inr(rec.promised)}</dd><p className="text-xs text-muted-foreground">{rec.openPromises} open {rec.openPromises === 1 ? "promise" : "promises"}</p></div>
+            </dl>
+            <p className="mt-3 flex items-center gap-2 border-t pt-3 text-sm" data-testid="safety-counter">
+              <ShieldCheck className="size-4 shrink-0" aria-hidden />
+              <span><strong className="num">{safety.passed}</strong> safety checks passed · <strong className="num">{safety.blocked}</strong> bad {safety.blocked === 1 ? "deal" : "deals"} blocked <span className="text-muted-foreground">(from calls on this device)</span></span>
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {billed > 0 && (
         <Card className="gap-3">

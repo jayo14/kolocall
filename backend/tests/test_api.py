@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.config import settings
 from app.main import app
-from app.store import sample_invoices, store
+from app.store import SAMPLE_ROWS, sample_invoices, store
 
 
 def signup(c, email="owner@okapi.ng", name="Okapi Creative Studio"):
@@ -275,15 +275,18 @@ def test_merchants_cannot_see_or_touch_each_others_data(client):
         assert created["id"] not in [i["id"] for i in other.get("/invoices").json()]
 
 
+SAMPLE_TOTAL = sum(r[3] for r in SAMPLE_ROWS)
+
+
 def test_create_and_delete_invoice_and_kpis(client):
     r = client.post("/invoices", json={"customer_name": "Emeka", "customer_phone": "+234 801 222 3333",
                                        "item_description": "Photography", "amount_ngn": 80000, "days_overdue": 3})
     assert r.status_code == 201 and r.json()["status"] == "OVERDUE"
-    assert client.get("/state").json()["kpis"]["total_overdue_ngn"] == 250000 + 80000
+    assert client.get("/state").json()["kpis"]["total_overdue_ngn"] == SAMPLE_TOTAL + 80000
     assert client.post("/invoices", json={"customer_name": "X", "customer_phone": "123", "item_description": "Bad phone", "amount_ngn": 10}).status_code == 422
     assert client.post("/invoices", json={"customer_name": "X", "customer_phone": "08011112222", "item_description": "Zero", "amount_ngn": 0}).status_code == 422
     assert client.delete(f"/invoices/{r.json()['id']}").status_code == 200
-    assert client.get("/state").json()["kpis"]["total_overdue_ngn"] == 250000
+    assert client.get("/state").json()["kpis"]["total_overdue_ngn"] == SAMPLE_TOTAL
 
 
 def test_new_merchant_starts_empty_and_can_load_samples():
@@ -359,6 +362,8 @@ def test_a_late_promise_gets_a_reminder_and_can_be_rescheduled(client):
     assert client.get("/invoices/inv_001").json()["follow_up_due"] is False
     client.wk.invoices["inv_001"].promised_balance_iso = "2020-01-01"
     assert client.get("/invoices/inv_001").json()["follow_up_due"] is True
+    sms = client.get("/invoices/inv_001/reminder").json()["sms"]
+    assert len(sms) <= 160 and sms.isascii() and "₦" not in sms
     text = client.get("/invoices/inv_001/reminder").json()["message"]
     assert "45,000" in text and "What happened, and when can you pay?" in text and "receipt" in text  # nothing recorded as paid
     assert client.post("/invoices/inv_001/promise-date", json={"date": "2020-01-01"}).status_code == 422

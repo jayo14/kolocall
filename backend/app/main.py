@@ -19,6 +19,7 @@ from .config import settings
 from .events import hub
 from .models import CallSession, Invoice, InvoiceStatus, LanguageRegister
 from .policy import _address, min_deposit_floor, rephrase, remember_terms, validate_proposal
+from .sms import build_sms
 from .repo import choose_repo
 from .security import LAN_ORIGIN_REGEX, join_token, new_call_id, verify_join_token
 from .store import Workspace, new_invoice_id, sample_invoices, store
@@ -489,7 +490,8 @@ async def reminder(invoice_id: str, wk: Workspace = Depends(current_ws)):
         "",
         "If you have already paid, please send your payment receipt here. Thank you! 🙏",
     ]
-    return {"customer_name": inv.customer_name, "customer_phone": inv.customer_phone, "message": "\n".join(lines)}
+    sms = build_sms(inv.customer_name, wk.policy.business_name, owed, by, _pay_link(inv))
+    return {"customer_name": inv.customer_name, "customer_phone": inv.customer_phone, "message": "\n".join(lines), "sms": sms}
 
 
 class NewDate(BaseModel):

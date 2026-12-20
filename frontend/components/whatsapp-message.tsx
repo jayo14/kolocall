@@ -15,6 +15,12 @@ export function openWhatsApp(phone: string, message: string) {
   window.open(`https://wa.me/${digits}?text=${encodeURIComponent(message)}`, "_blank", "noopener");
 }
 
+/** Opens the phone's own SMS app with the text filled in. No SMS API, the merchant taps send. */
+export function openSms(phone: string, message: string) {
+  const digits = phone.replace(/\D/g, "").replace(/^0/, "234");
+  window.location.href = `sms:+${digits}?body=${encodeURIComponent(message)}`;
+}
+
 /** The day a reminder becomes due: the day after the promised date. */
 export function reminderDay(iso: string) {
   const d = new Date(`${iso}T12:00:00`);

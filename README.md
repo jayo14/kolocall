@@ -37,7 +37,7 @@ Small vendors, freelancers and campus businesses in Nigeria lose money to *"I go
 1. **Calls the customer for you.** It says upfront that it is an automated assistant and that the call is transcribed. The customer can say "stop" or "human" at any time.
 2. **Negotiates inside your rules.** You set a minimum first payment and a maximum extension. The agent talks in Nigerian English or Pidgin, and in Yoruba, Hausa or Igbo.
 3. **Cannot be talked into a bad deal.** A deterministic validator, not the LLM, decides what the agent may promise.
-4. **Recovers the money or hands the case back.**
+4. **Recovers the money or hands the case back.** (A reminder can go by WhatsApp, or by plain SMS from the merchant's own phone for customers without a smartphone.)
    - **Customer agrees:** you get a ready-to-send WhatsApp message with the agreement and a payment link, and a follow-up reminder for the promised date that asks for a payment receipt.
    - **Customer refuses or disputes:** the agent never argues or threatens. It passes the customer to you with a "Please call this customer yourself" alert.
 5. **Lets you watch live.** Every word appears in the dashboard transcript as it is spoken.
@@ -53,7 +53,8 @@ Small vendors, freelancers and campus businesses in Nigeria lose money to *"I go
 3. Open **Customers** and press **Call** on Chinedu. Accept on the phone, then speak or type, for example:
    - *"Omo, money never complete o, I fit drop 25,000 today then balance on Friday."* → the customer becomes **Promised** and the WhatsApp message is ready.
    - *"I go only pay 10k total, or I no pay at all, delivery delayed."* → the customer becomes **Needs you** and the agent does not concede.
-4. **Fail-safe:** press `Shift + D` on the dashboard (or **More options → Play a demo call**) to run both scenarios without a microphone.
+4. **Reminders and recovery:** once a customer is **Promised** and the date passes, press **Send reminder**. Choose **Send on WhatsApp** or **No smartphone? Send as SMS** (a plain `sms:` link, 160 characters or fewer, NGN instead of the naira sign, no SMS API). The Overview then shows a **Recovery so far** panel (total overdue, reminders sent, recovered, promised) and a count of safety checks passed and bad deals blocked, all worked out from the live workspace.
+5. **Fail-safe:** press `Shift + D` on the dashboard (or **More options → Play a demo call**) to run both scenarios without a microphone.
 
 | Customer says (₦45k invoice) | Guardrail verdict | Result |
 |---|---|---|

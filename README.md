@@ -160,7 +160,8 @@ cd frontend && pnpm build       # type-check and production build
 
 - **No real phone network (PSTN).** The `/call` page is the customer's phone, so there is no Twilio or carrier trunking.
 - **No real payments.** The payment link opens a real agreement page on the site (`/pay/{id}`) that shows the agreed amounts but takes no money. **Mark paid** simulates the payment webhook.
-- **Messages are sent by the merchant.** KoloCall prepares the WhatsApp message and reminder; the merchant taps send.
+- **Messages are sent by the merchant.** KoloCall prepares the WhatsApp message and reminder (or an `sms:` link opened in the merchant's own phone); the merchant taps send. No SMS API is used.
+- **Sample customers are illustrative.** They are invented demo data, and no real shop or customer is represented.
 - **Speech-to-text can mishear Pidgin.** When it does, the agent asks again instead of guessing, and the transcript shows exactly what it heard.
 - **Yoruba, Hausa and Igbo replies** are unreviewed by native speakers.
 - **Next steps:** real payment links (Paystack), a carrier integration, native-speaker review, and Supabase Realtime RLS.

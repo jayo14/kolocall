@@ -12,11 +12,18 @@ from .repo import MemoryRepo, Repo
 
 logger = logging.getLogger("kolocall")
 
+# ILLUSTRATIVE DEMO DATA ONLY. These four rows are invented examples of different kinds of small
+# business so the demo shows more than one use case. The names, numbers and phone numbers do not
+# belong to real people or shops. Rows: (customer, phone, what is owed for, amount in NGN, days late)
 SAMPLE_ROWS = [
-    ("Chinedu", "+2348012345678", "Logo design + brand identity", 45000, 12),
-    ("Sister Bola", "+2348012345679", "Social media management (3 months)", 60000, 8),
-    ("Tunde", "+2348012345680", "Website development balance", 120000, 20),
-    ("Ada", "+2348012345681", "Print flyers & business cards", 25000, 5),
+    # freelancer: unpaid design work (the demo call script and judge guide use this row)
+    ("Chinedu", "+2348012345678", "Logo design + brand identity (freelance work)", 45000, 12),
+    # wholesale distributor: a retailer owes for a bulk restock
+    ("Alhaji Musa", "+2348012345679", "Wholesale restock: 30 cartons of drinks and noodles", 150000, 20),
+    # provisions / electronics shop: goods taken on credit
+    ("Mrs Adaeze", "+2348012345680", "Phone chargers and power banks supplied on credit", 60000, 8),
+    # artisan / vendor: a custom order delivered, balance unpaid
+    ("Kemi", "+2348012345681", "Hand-woven aso-oke fabric, balance on custom order", 25000, 5),
 ]
 
 

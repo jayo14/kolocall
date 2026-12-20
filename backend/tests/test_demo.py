@@ -29,7 +29,7 @@ def test_demo_token_is_valid_for_state():
     state = s.json()
     assert len(state["invoices"]) == 4
     names = {i["customer_name"] for i in state["invoices"]}
-    assert names == {"Chinedu", "Sister Bola", "Tunde", "Ada"}
+    assert names == {"Chinedu", "Alhaji Musa", "Mrs Adaeze", "Kemi"}
     assert state["pair_code"] == body["pair_code"]
 
 

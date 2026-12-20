@@ -1,5 +1,7 @@
 # KoloCall
 
+> **Update (20 Dec, final push):** sample data now shows 4 different small businesses (marked as illustrative demo data); the reminder dialog gets a "no smartphone? send as SMS" option (plain `sms:` link, no SMS API); the Overview gets a recovery panel (overdue, reminders sent, recovered, promised) and a safety-check counter (checks passed, bad deals blocked), both computed from live workspace state with no hard-coded figures. See [Illustrative SME scenario](#illustrative-sme-scenario) and [Phase plan](#phase-plan).
+
 **An AI voice agent that politely calls customers who owe you money, and can't be talked into a bad deal.**
 
 Built for **Zura Hack: Beta Edition, Track 01: AI and Agents** · `#zurahack` `@zura_hack`
@@ -35,7 +37,7 @@ Small vendors, freelancers and campus businesses in Nigeria lose money to *"I go
 1. **Calls the customer for you.** It says upfront that it is an automated assistant and that the call is transcribed. The customer can say "stop" or "human" at any time.
 2. **Negotiates inside your rules.** You set a minimum first payment and a maximum extension. The agent talks in Nigerian English or Pidgin, and in Yoruba, Hausa or Igbo.
 3. **Cannot be talked into a bad deal.** A deterministic validator, not the LLM, decides what the agent may promise.
-4. **Recovers the money or hands the case back.**
+4. **Recovers the money or hands the case back.** (A reminder can go by WhatsApp, or by plain SMS from the merchant's own phone for customers without a smartphone.)
    - **Customer agrees:** you get a ready-to-send WhatsApp message with the agreement and a payment link, and a follow-up reminder for the promised date that asks for a payment receipt.
    - **Customer refuses or disputes:** the agent never argues or threatens. It passes the customer to you with a "Please call this customer yourself" alert.
 5. **Lets you watch live.** Every word appears in the dashboard transcript as it is spoken.
@@ -46,18 +48,32 @@ Small vendors, freelancers and campus businesses in Nigeria lose money to *"I go
 
 ## Try it in 60 seconds (no signup)
 
-1. Open [kolocall.vercel.app](https://kolocall.vercel.app) and click **Try live demo**. This creates an isolated practice workspace with 4 sample customers (Chinedu ₦45k, Sister Bola ₦60k, Tunde ₦120k, Ada ₦25k).
+1. Open [kolocall.vercel.app](https://kolocall.vercel.app) and click **Try live demo**. This creates an isolated practice workspace with 4 sample customers of different kinds of small business (Chinedu, a freelancer, ₦45k; Alhaji Musa, a wholesale distributor, ₦150k; Mrs Adaeze, a provisions/electronics shop, ₦60k; Kemi, an artisan, ₦25k). **These are illustrative demo data**: invented names, amounts and phone numbers, not real customers or shops.
 2. In the dashboard open **Phone** and switch on the **test phone** (or scan the QR code with a real phone to use two devices).
 3. Open **Customers** and press **Call** on Chinedu. Accept on the phone, then speak or type, for example:
    - *"Omo, money never complete o, I fit drop 25,000 today then balance on Friday."* → the customer becomes **Promised** and the WhatsApp message is ready.
    - *"I go only pay 10k total, or I no pay at all, delivery delayed."* → the customer becomes **Needs you** and the agent does not concede.
-4. **Fail-safe:** press `Shift + D` on the dashboard (or **More options → Play a demo call**) to run both scenarios without a microphone.
+4. **Reminders and recovery:** once a customer is **Promised** and the date passes, press **Send reminder**. Choose **Send on WhatsApp** or **No smartphone? Send as SMS** (a plain `sms:` link, 160 characters or fewer, NGN instead of the naira sign, no SMS API). The Overview then shows a **Recovery so far** panel (total overdue, reminders sent, recovered, promised) and a count of safety checks passed and bad deals blocked, all worked out from the live workspace.
+5. **Fail-safe:** press `Shift + D` on the dashboard (or **More options → Play a demo call**) to run both scenarios without a microphone.
 
 | Customer says (₦45k invoice) | Guardrail verdict | Result |
 |---|---|---|
 | *"I fit drop 25,000 today, balance on Friday"* | `POLICY PASS (55.6%)` | `PROMISED` + WhatsApp payment message |
 | *"I go only pay 10k, delivery delayed"* | `ESCALATED (22.2%)` | Agent declines politely, flags you |
 | *"10k abeg"* three times | `BLOCKED` ×3, then auto-escalate | Never concedes the floor |
+
+---
+
+## Illustrative SME scenario
+
+*Illustrative only: an invented example to show the workflow, not a customer story and not a measured result.*
+
+A small distributor has ₦280,000 outstanding across four customers (the four demo rows above). With KoloCall the merchant sets a floor (say 50% upfront) once, calls each customer from the dashboard, and gets one of two outcomes per call: a **Promised** deal inside the rules with a WhatsApp (or SMS) message ready to send, or a **Needs you** hand-back. Anything below the floor is blocked by the validator, so the merchant never has to review a bad deal. The Overview panel then shows, from the live workspace, how much is overdue, how many reminders were sent and how much has been promised or received.
+
+## Phase plan
+
+- **Phase 1 (today, working in this repo):** browser voice call, `wa.me` WhatsApp message, and a GSM-safe `sms:` reminder (160 characters or fewer) for customers without a smartphone.
+- **Phase 2 (not built):** live telco voice and SMS short code, where a customer's "PAID" reply only sets *pending merchant verification* and never marks an invoice paid automatically.
 
 ---
 
@@ -137,7 +153,7 @@ Everything is optional: without keys the backend falls back to its heuristic bra
 ## Tests
 
 ```bash
-cd backend && uv run pytest     # 145 tests: validator, safety filter, opt-out, grounding, languages, accounts, demo
+cd backend && uv run pytest     # 148 tests: validator, safety filter, opt-out, grounding, languages, accounts, demo
 cd frontend && pnpm build       # type-check and production build
 ```
 
@@ -147,7 +163,8 @@ cd frontend && pnpm build       # type-check and production build
 
 - **No real phone network (PSTN).** The `/call` page is the customer's phone, so there is no Twilio or carrier trunking.
 - **No real payments.** The payment link opens a real agreement page on the site (`/pay/{id}`) that shows the agreed amounts but takes no money. **Mark paid** simulates the payment webhook.
-- **Messages are sent by the merchant.** KoloCall prepares the WhatsApp message and reminder; the merchant taps send.
+- **Messages are sent by the merchant.** KoloCall prepares the WhatsApp message and reminder (or an `sms:` link opened in the merchant's own phone); the merchant taps send. No SMS API is used.
+- **Sample customers are illustrative.** They are invented demo data, and no real shop or customer is represented.
 - **Speech-to-text can mishear Pidgin.** When it does, the agent asks again instead of guessing, and the transcript shows exactly what it heard.
 - **Yoruba, Hausa and Igbo replies** are unreviewed by native speakers.
 - **Next steps:** real payment links (Paystack), a carrier integration, native-speaker review, and Supabase Realtime RLS.

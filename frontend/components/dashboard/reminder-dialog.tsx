@@ -1,18 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MessageBubble, openWhatsApp } from "@/components/whatsapp-message";
+import { MessageBubble, openSms, openWhatsApp } from "@/components/whatsapp-message";
 import { api } from "@/lib/api";
 
-interface Reminder { customer_name: string; customer_phone: string; message: string }
+interface Reminder { customer_name: string; customer_phone: string; message: string; sms?: string }
 
-export function ReminderDialog({ invoiceId, onClose }: { invoiceId: string | null; onClose: () => void }) {
+export function ReminderDialog({ invoiceId, onClose, onSent }: { invoiceId: string | null; onClose: () => void; onSent?: (channel: "whatsapp" | "sms") => void }) {
   const [data, setData] = useState<(Reminder & { id: string }) | null>(null);
   const [day, setDay] = useState("");
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
@@ -33,6 +33,7 @@ export function ReminderDialog({ invoiceId, onClose }: { invoiceId: string | nul
     } catch (err) { toast.error((err as Error).message); }
   };
   const ready = data && data.id === invoiceId;
+  const sms = data?.sms ?? "";
 
   return (
     <Dialog open={!!invoiceId} onOpenChange={(o) => !o && onClose()}>
@@ -44,7 +45,17 @@ export function ReminderDialog({ invoiceId, onClose }: { invoiceId: string | nul
         {!ready ? <p role="status">Writing the message…</p> : (
           <>
             <MessageBubble text={data.message} />
-            <Button onClick={() => openWhatsApp(data.customer_phone, data.message)}><MessageCircle /> Send on WhatsApp</Button>
+            <Button onClick={() => { openWhatsApp(data.customer_phone, data.message); onSent?.("whatsapp"); }}><MessageCircle /> Send on WhatsApp</Button>
+            {data.sms && (
+            <div className="space-y-2 rounded-xl border p-3">
+              <p className="text-sm font-medium">No smartphone? Send as SMS</p>
+              <p className="rounded-lg bg-muted p-2 text-sm break-words" data-testid="sms-preview">{sms}</p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="num text-xs text-muted-foreground">{sms.length}/160 characters · plain text</span>
+                <Button variant="outline" onClick={() => { openSms(data.customer_phone, sms); onSent?.("sms"); }}><MessageSquareText /> Send as SMS</Button>
+              </div>
+            </div>
+            )}
             <form onSubmit={save} className="space-y-2 border-t pt-4">
               <Label htmlFor="new-date">Did they give you a new date?</Label>
               <div className="flex gap-2">

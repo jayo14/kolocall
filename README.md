@@ -15,6 +15,24 @@ Built for **Zura Hack: Beta Edition, Track 01: AI and Agents** · `#zurahack` `@
 
 ---
 
+## The problem
+
+Small vendors, freelancers and campus businesses in Nigeria lose money to *"I go send am tomorrow"*. Chasing on WhatsApp is awkward and gets ignored, and many people give up rather than damage a relationship. The builder lost ₦2,000 this way to a senior in his department: asking again felt like disturbing him, so he let it go. For vendors with bigger invoices, the same story costs far more.
+
+## What KoloCall does
+
+1. **Calls the customer for you.** It says upfront that it is an automated assistant and that the call is transcribed. The customer can say "stop" or "human" at any time.
+2. **Negotiates inside your rules.** You set a minimum first payment and a maximum extension. The agent talks in Nigerian English or Pidgin, and in Yoruba, Hausa or Igbo.
+3. **Cannot be talked into a bad deal.** A deterministic validator, not the LLM, decides what the agent may promise.
+4. **Recovers the money or hands the case back.**
+   - **Customer agrees:** you get a ready-to-send WhatsApp message with the agreement and a payment link, and a follow-up reminder for the promised date that asks for a payment receipt.
+   - **Customer refuses or disputes:** the agent never argues or threatens. It passes the customer to you with a "Please call this customer yourself" alert.
+5. **Lets you watch live.** Every word appears in the dashboard transcript as it is spoken.
+
+**In the demo video:** Papa Emeka (₦25,000, 7 days late) agrees to pay in full and the payment message is prepared. Ade (₦45,000) insists on paying less than the floor and then refuses, so the case is passed to the merchant. KoloCall handles both calls.
+
+---
+
 ## Try It in 60 Seconds (For Judges)
 
 **No signup required.**

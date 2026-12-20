@@ -1,18 +1,17 @@
 # KoloCall
 
-**An autonomous bilingual voice collections agent for Nigeria.** KoloCall rings overdue customers, negotiates in natural Nigerian English or Pidgin, and secures a payment commitment inside strict merchant-defined guardrails. A *deterministic* validator, not the LLM, decides what the agent may promise. The ledger updates live.
+**An AI voice agent that politely calls customers who owe you money, and can't be talked into a bad deal.**
 
-Built for **Zura Hack: Beta Edition — Track 01: AI and Agents**. `#zurahack` `@zura_hack`
+Built for **Zura Hack: Beta Edition, Track 01: AI and Agents** · `#zurahack` `@zura_hack`
 
----
+[![Watch the 2-minute demo](docs/demo-thumbnail.png)](https://x.com/JohnASamue24013/status/2134481973728911416)
 
-## Live Links
-
-| Service | Placeholder |
-|---------|-------------|
-| Live App (Vercel) | `https://kolocall.vercel.app` |
-| Backend Health (Render) | `https://kolocall-api.onrender.com/health` |
-| 2-Min X Demo Video | `#zurahack` `@zura_hack` |
+| | |
+|---|---|
+| ▶ **Demo video (2 min)** | [Watch on X](https://x.com/JohnASamue24013/status/2134481973728911416) |
+| 🌐 **Live app** | [kolocall.vercel.app](https://kolocall.vercel.app) (use **Try live demo**, no signup) |
+| ⚙️ **Backend health** | [kolocall-api.onrender.com/health](https://kolocall-api.onrender.com/health) (free tier: the first request can take about a minute to wake) |
+| 💻 **Code** | [github.com/jayo14/kolocall](https://github.com/jayo14/kolocall) |
 
 ---
 

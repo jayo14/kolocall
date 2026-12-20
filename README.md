@@ -61,6 +61,19 @@ Small vendors, freelancers and campus businesses in Nigeria lose money to *"I go
 
 ---
 
+## Illustrative SME scenario
+
+*Illustrative only: an invented example to show the workflow, not a customer story and not a measured result.*
+
+A small distributor has ₦280,000 outstanding across four customers (the four demo rows above). With KoloCall the merchant sets a floor (say 50% upfront) once, calls each customer from the dashboard, and gets one of two outcomes per call: a **Promised** deal inside the rules with a WhatsApp (or SMS) message ready to send, or a **Needs you** hand-back. Anything below the floor is blocked by the validator, so the merchant never has to review a bad deal. The Overview panel then shows, from the live workspace, how much is overdue, how many reminders were sent and how much has been promised or received.
+
+## Phase plan
+
+- **Phase 1 (today, working in this repo):** browser voice call, `wa.me` WhatsApp message, and a GSM-safe `sms:` reminder (160 characters or fewer) for customers without a smartphone.
+- **Phase 2 (not built):** live telco voice and SMS short code, where a customer's "PAID" reply only sets *pending merchant verification* and never marks an invoice paid automatically.
+
+---
+
 ## How it works
 
 ```

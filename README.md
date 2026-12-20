@@ -46,7 +46,7 @@ Small vendors, freelancers and campus businesses in Nigeria lose money to *"I go
 
 ## Try it in 60 seconds (no signup)
 
-1. Open [kolocall.vercel.app](https://kolocall.vercel.app) and click **Try live demo**. This creates an isolated practice workspace with 4 sample customers (Chinedu ₦45k, Sister Bola ₦60k, Tunde ₦120k, Ada ₦25k).
+1. Open [kolocall.vercel.app](https://kolocall.vercel.app) and click **Try live demo**. This creates an isolated practice workspace with 4 sample customers of different kinds of small business (Chinedu, a freelancer, ₦45k; Alhaji Musa, a wholesale distributor, ₦150k; Mrs Adaeze, a provisions/electronics shop, ₦60k; Kemi, an artisan, ₦25k). **These are illustrative demo data**: invented names, amounts and phone numbers, not real customers or shops.
 2. In the dashboard open **Phone** and switch on the **test phone** (or scan the QR code with a real phone to use two devices).
 3. Open **Customers** and press **Call** on Chinedu. Accept on the phone, then speak or type, for example:
    - *"Omo, money never complete o, I fit drop 25,000 today then balance on Friday."* → the customer becomes **Promised** and the WhatsApp message is ready.

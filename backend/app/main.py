@@ -35,12 +35,19 @@ async def lifespan(_: FastAPI):
     if not store.repo_ready:
         store.repo, store.repo_ready = await choose_repo(), True
     logger.info("Storage: %s", store.repo.name)
+    if settings.app_env == "production":
+        if not settings.session_secret:
+            logger.warning("APP_ENV=production but SESSION_SECRET is unset: sessions rely on a derived or random key")
+        if not settings.call_secret:
+            logger.warning("APP_ENV=production but CALL_SECRET is unset: call tokens will not survive a restart")
+        if store.repo.name == "memory":
+            logger.warning("APP_ENV=production but storage fell back to memory: data is lost on restart")
     yield
 
 
 app = FastAPI(title="KoloCall Backend", version="2.0.0", lifespan=lifespan)
 _cors_origins = list(dict.fromkeys([
-    *(o.strip() for o in settings.cors_origins.split(",") if o.strip()),
+    *(o.strip().rstrip("/") for o in settings.cors_origins.split(",") if o.strip()),
     "https://kolocall.vercel.app",
 ]))
 app.add_middleware(

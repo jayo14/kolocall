@@ -1,5 +1,7 @@
 # KoloCall
 
+> **Update (20 Dec, final push):** sample data now shows 4 different small businesses (marked as illustrative demo data); the reminder dialog gets a "no smartphone? send as SMS" option (plain `sms:` link, no SMS API); the Overview gets a recovery panel (overdue, reminders sent, recovered, promised) and a safety-check counter (checks passed, bad deals blocked), both computed from live workspace state with no hard-coded figures. See [Illustrative SME scenario](#illustrative-sme-scenario) and [Phase plan](#phase-plan).
+
 **An AI voice agent that politely calls customers who owe you money, and can't be talked into a bad deal.**
 
 Built for **Zura Hack: Beta Edition, Track 01: AI and Agents** · `#zurahack` `@zura_hack`
@@ -150,7 +152,7 @@ Everything is optional: without keys the backend falls back to its heuristic bra
 ## Tests
 
 ```bash
-cd backend && uv run pytest     # 145 tests: validator, safety filter, opt-out, grounding, languages, accounts, demo
+cd backend && uv run pytest     # 148 tests: validator, safety filter, opt-out, grounding, languages, accounts, demo
 cd frontend && pnpm build       # type-check and production build
 ```
 

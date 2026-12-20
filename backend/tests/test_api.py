@@ -362,6 +362,8 @@ def test_a_late_promise_gets_a_reminder_and_can_be_rescheduled(client):
     assert client.get("/invoices/inv_001").json()["follow_up_due"] is False
     client.wk.invoices["inv_001"].promised_balance_iso = "2020-01-01"
     assert client.get("/invoices/inv_001").json()["follow_up_due"] is True
+    sms = client.get("/invoices/inv_001/reminder").json()["sms"]
+    assert len(sms) <= 160 and sms.isascii() and "₦" not in sms
     text = client.get("/invoices/inv_001/reminder").json()["message"]
     assert "45,000" in text and "What happened, and when can you pay?" in text and "receipt" in text  # nothing recorded as paid
     assert client.post("/invoices/inv_001/promise-date", json={"date": "2020-01-01"}).status_code == 422

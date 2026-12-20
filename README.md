@@ -118,21 +118,21 @@ The agent replies in Pidgin or English to match the caller, and follows the call
 
 ---
 
-## Run it (≈2 minutes)
+## Run it locally (about 2 minutes)
 
 ```bash
 # backend (Python 3.12+, uv)
 cd backend && cp .env.example .env
-# Add GROQ_API_KEY / ELEVENLABS_API_KEY / SUPABASE_* (all optional)
+# Optional keys: ELEVENLABS_API_KEY, GROQ_API_KEY, SPITCH_API_KEY, YARNGPT_API_KEY, SUPABASE_*, SESSION_SECRET
 uv sync && uv run python main.py      # http://localhost:8000
 
 # frontend (pnpm)
 cd frontend && pnpm install && pnpm dev   # http://localhost:3000
 ```
 
-**Production:** `backend/Dockerfile` + `render.yaml` for the FastAPI backend; `frontend/vercel.json` for the Next.js frontend. Set `NEXT_PUBLIC_BACKEND_URL` on the frontend so WebSockets connect directly (`wss://`) in production.
+Everything is optional: without keys the backend falls back to its heuristic brain, browser speech and in-memory storage, so judges can still run it. `GET /health` shows which storage is active. For Supabase, run `supabase/accounts.sql` once and then `supabase/grant_service_role.sql`.
 
----
+**Production:** `backend/Dockerfile` and `render.yaml` for the backend, `frontend/vercel.json` for the frontend. Set `NEXT_PUBLIC_BACKEND_URL` so WebSockets connect directly over `wss://`.
 
 ## Security Notes
 
@@ -147,8 +147,8 @@ cd frontend && pnpm install && pnpm dev   # http://localhost:3000
 ## Tests
 
 ```bash
-cd backend && uv run pytest        # validator unit tests + demo + safety + opt-out + grounding
-cd frontend && pnpm build          # TypeScript + production build
+cd backend && uv run pytest     # 145 tests: validator, safety filter, opt-out, grounding, languages, accounts, demo
+cd frontend && pnpm build       # type-check and production build
 ```
 
 ---
